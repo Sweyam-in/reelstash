@@ -1,21 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, useToast,
-} from '@spatika/react';
-import {
-  AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Download, FolderInput, Library, MoreHorizontal, Pause, Play, Plus, RefreshCw, Search,
-  Settings, ShieldCheck, Tag, Tags, Trash2,
-} from 'lucide-react';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, useToast } from '@spatika/react';
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Download, FolderInput, MoreHorizontal, Pause, Play, Plus, RefreshCw, Search, Settings, ShieldCheck, Tag, Tags, Trash2 } from 'lucide-react';
 import { deleteTorrents, fixDownloadFolders, moveTorrents, setTorrentCategory, setTorrentTags, torrentAction } from '../../api';
 import { useDownloads } from './context';
 import FolderPicker from '../../components/FolderPicker';
 import { formatBytes } from '../../format';
-import {
-  DEFAULT_SORT, SORT_FIRST_DIR, etaLabel, formatAdded, formatRate, nextSort, formatPercent, formatRatio, formatSpeed, isComplete, moveLabel, sortTorrents, torrentState,
-  torrentTags, totals, visibleTorrents,
-} from '../../downloadsModel';
+import { DEFAULT_SORT, SORT_FIRST_DIR, etaLabel, torrentPipe, formatRate, formatPercent, formatRatio, formatSpeed, isComplete, sortTorrents, torrentTags, totals, visibleTorrents } from '../../downloadsModel';
 import TorrentDetails from './TorrentDetails';
 
 /** Delete torrents, optionally with their data; warns when the data is in a library. */
@@ -103,23 +94,8 @@ function NotConnected({ snap, error }) {
   </div>;
 }
 
-function Progress({ value, tone }) {
-  return <span className={`rs-dl-bar is-${tone}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((value || 0) * 100)}>
-    <span style={{ width: `${Math.min(100, (value || 0) * 100)}%` }} />
-  </span>;
-}
 
 /** A column header that sorts the list. The first click uses that column's natural direction; the next click reverses it. */
-function SortHeader({ id, label, sort, onSort, num }) {
-  const active = sort.key === id;
-  const Arrow = sort.dir === 'asc' ? ArrowUp : ArrowDown;
-  return <button type="button" className={`rs-dl-sort${num ? ' rs-dl-num' : ''}${active ? ' is-active' : ''}`}
-    aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-    title={active ? (sort.dir === 'asc' ? 'Sorted ascending. Click to reverse.' : 'Sorted descending. Click to reverse.') : `Sort by ${label.toLowerCase()}`}
-    onClick={() => onSort(nextSort(sort, id))}>
-    {label}{active && <Arrow size={12} />}
-  </button>;
-}
 
 function storedSort() {
   try {
@@ -131,45 +107,36 @@ function storedSort() {
   return DEFAULT_SORT;
 }
 
-function TorrentRow({ t, selected, onToggle, onOpen }) {
-  const st = torrentState(t.state);
-  const move = moveLabel(t.move);
-  const tags = torrentTags(t);
-  const size = Number(t.size) || 0;
-  const left = Number(t.amount_left) || 0;
-  const seeds = Number(t.num_seeds) || 0;
-  const peers = Number(t.num_leechs) || 0;
+const SORT_OPTIONS = [['added', 'Recently added'], ['name', 'Name'], ['status', 'Status'], ['down', 'Download speed'], ['up', 'Upload speed'], ['size', 'Size'], ['eta', 'Time left'], ['peers', 'Peers'], ['ratio', 'Share ratio']];
+const PIPE_TONE = { live: 'accent', crit: 'crit', ok: 'ok', idle: 'neutral' };
+const CATEGORY_COLORS = ['#2D4A43', '#3D4660', '#5B4632', '#4B5A3A', '#6A3B2B', '#545454'];
+
+// A torrent as the board draws it: name and file, the download · move · scan · match pipe, speed, category.
+function TorrentRow({ t, selected, onToggle, onOpen, tone }) {
+  const pipe = torrentPipe(t);
   const down = formatSpeed(t.dlspeed);
-  const up = formatSpeed(t.upspeed);
-  return <div className={`rs-dl-row${selected ? ' is-selected' : ''}`} role="row" aria-selected={selected}>
-    <span className="rs-fm-check rs-dl-check-col" role="gridcell">
+  const eta = etaLabel(t);
+  const meta = !isComplete(t) ? [down === '—' ? null : down, eta].filter(Boolean).join(' · ') || formatPercent(t.progress)
+    : `${formatBytes(Number(t.size) || 0)} · ratio ${formatRatio(t.ratio)}`;
+  return <div className={`booth-trow${selected ? ' is-selected' : ''}`} role="row" aria-selected={selected}>
+    <span role="gridcell" className="booth-trow__check">
       <input type="checkbox" checked={selected} aria-label={`Select ${t.name}`}
         onPointerDown={e => { e.currentTarget.dataset.shift = e.shiftKey ? '1' : ''; }}
-        onChange={e => {
-          const shift = e.currentTarget.dataset.shift === '1';
-          e.currentTarget.dataset.shift = '';
-          onToggle(shift);
-        }} />
+        onChange={e => { const shift = e.currentTarget.dataset.shift === '1'; e.currentTarget.dataset.shift = ''; onToggle(shift); }} />
     </span>
-    <button type="button" className="rs-dl-main" onClick={onOpen} role="gridcell">
-      <span className="rs-dl-name" title={t.name}>{t.name}</span>
-      <span className="rs-dl-meta">
-        <span>{isComplete(t) ? formatBytes(size) : `${formatBytes(size - left)} of ${formatBytes(size)}`}</span>
-        {t.category && <span className="rs-dl-chip"><Tag size={11} />{t.category}</span>}
-        {tags.map(tag => <span key={tag} className="rs-dl-chip is-tag">{tag}</span>)}
-        {t.library && <span className="rs-dl-chip is-library" title="In a ReelStash library"><Library size={11} />{t.library.name}</span>}
-        {move && <span className={`rs-dl-chip is-${move.tone}`} title={t.move?.message || ''}>{move.label}</span>}
-      </span>
-      <Progress value={t.progress} tone={st.tone} />
+    <span className="booth-poster booth-poster--thumb" style={{ background: `linear-gradient(160deg, ${tone}, #101a18)` }} aria-hidden="true" />
+    <button type="button" className="booth-trow__main" onClick={onOpen} role="gridcell" title={t.name}>
+      <b>{t.name}</b>
+      <small className="console-mono">{t.content_path || t.save_path || t.hash}</small>
+      {torrentTags(t).length > 0 && <span className="booth-trow__tags">{torrentTags(t).map(tag => <span key={tag} className="booth-chip booth-chip--o">{tag}</span>)}</span>}
     </button>
-    <span className="rs-dl-status" role="gridcell"><Badge variant={st.tone}>{st.label}</Badge><small>{formatPercent(t.progress)}</small></span>
-    <span className={`rs-dl-num${down === '—' ? '' : ' is-down'}`} role="gridcell" title={down === '—' ? 'Not downloading' : `Download ${down}`}>{down}</span>
-    <span className={`rs-dl-num${up === '—' ? '' : ' is-up'}`} role="gridcell" title={up === '—' ? 'Not uploading' : `Upload ${up}`}>{up}</span>
-    <span className="rs-dl-num" role="gridcell" title="Size">{formatBytes(size)}</span>
-    <span className="rs-dl-num" role="gridcell" title="Time left">{etaLabel(t) || '—'}</span>
-    <span className="rs-dl-num" role="gridcell" title={t.added_on ? new Date(t.added_on * 1000).toLocaleString() : 'Added'}>{formatAdded(t.added_on)}</span>
-    <span className="rs-dl-num" role="gridcell" title={`${seeds} seeds, ${peers} peers`}>{seeds}/{peers}</span>
-    <span className="rs-dl-num" role="gridcell" title="Share ratio">{formatRatio(t.ratio)}</span>
+    <div className="booth-trow__pipe" role="gridcell">
+      <div className="booth-pipe" aria-hidden="true">{pipe.segments.map((seg, i) => <span key={i} data-s={seg || undefined} />)}</div>
+      <span className="console-status" data-tone={PIPE_TONE[pipe.tone]}>{pipe.text}</span>
+    </div>
+    <span className="booth-trow__meta console-num" role="gridcell">{meta}</span>
+    <span className="booth-chip booth-chip--o booth-trow__cat" role="gridcell">{t.category || 'none'}</span>
+    <Button size="sm" variant="outline" className="booth-trow__act" onClick={onOpen}>Details</Button>
   </div>;
 }
 
@@ -257,17 +224,18 @@ export default function TorrentsPage({ filter, category, tag, onAdd }) {
   }
 
   const none = !picked.length || busy;
-  return <div className={`rs-dl${picked.length ? ' has-selection' : ''}`}>
+  const catTone = name => CATEGORY_COLORS[Math.max(0, (snap.categories || []).findIndex(c => c.name === name)) % CATEGORY_COLORS.length];
+  return <div className="booth-col">
     <Warnings warnings={snap.warnings} onFixed={reload} />
-    <div className="rs-fm-toolbar rs-dl-toolbar" role="toolbar" aria-label="Torrent actions">
-      <label className="rs-fm-search rs-dl-search"><Search size={15} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, tag, or hash" aria-label="Filter by name, tag, or hash" /></label>
-      <span className="rs-fm-tool-sep" />
-      <button type="button" className="rs-fm-tool" disabled={none} onClick={() => act('start', 'start')}><Play size={15} /> Start</button>
-      <button type="button" className="rs-fm-tool" disabled={none} onClick={() => act('stop', 'stop')}><Pause size={15} /> Stop</button>
-      <button type="button" className="rs-fm-tool" disabled={none} onClick={() => act('recheck', 'recheck')}><RefreshCw size={15} /> Recheck</button>
-      <button type="button" className="rs-fm-tool" disabled={none} onClick={() => setMoving(picked)}><FolderInput size={15} /> Move…</button>
+    <section className="console-panel rs-dl">
+    {picked.length > 0 && <div className="booth-bulk" role="toolbar" aria-label="Torrent actions">
+      <b>{picked.length} selected</b>
+      <button type="button" className="booth-bulk__btn" disabled={none} onClick={() => act('start', 'start')}><Play size={15} /> Start</button>
+      <button type="button" className="booth-bulk__btn" disabled={none} onClick={() => act('stop', 'stop')}><Pause size={15} /> Stop</button>
+      <button type="button" className="booth-bulk__btn" disabled={none} onClick={() => act('recheck', 'recheck')}><RefreshCw size={15} /> Recheck</button>
+      <button type="button" className="booth-bulk__btn" disabled={none} onClick={() => setMoving(picked)}><FolderInput size={15} /> Move…</button>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><button type="button" className="rs-fm-tool" disabled={none}><Tag size={15} /> Category <ChevronDown size={13} /></button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><button type="button" className="booth-bulk__btn" disabled={none}><Tag size={15} /> Category <ChevronDown size={13} /></button></DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuLabel>Set category</DropdownMenuLabel>
           <DropdownMenuItem onSelect={() => categorize('')}>None</DropdownMenuItem>
@@ -275,7 +243,7 @@ export default function TorrentsPage({ filter, category, tag, onAdd }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><button type="button" className="rs-fm-tool" disabled={none}><Tags size={15} /> Tag <ChevronDown size={13} /></button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><button type="button" className="booth-bulk__btn" disabled={none}><Tags size={15} /> Tag <ChevronDown size={13} /></button></DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <form className="rs-dl-menu-form" onSubmit={e => { e.preventDefault(); applyTags([tagName], []); }}>
             <input value={tagName} onChange={e => setTagName(e.target.value)} placeholder="New tag" aria-label="New tag"
@@ -292,7 +260,7 @@ export default function TorrentsPage({ filter, category, tag, onAdd }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><button type="button" className="rs-fm-tool" disabled={none}><MoreHorizontal size={15} /> More</button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><button type="button" className="booth-bulk__btn" disabled={none}><MoreHorizontal size={15} /> More</button></DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuItem onSelect={() => act('forceStart', 'force start')}>Force start</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => act('reannounce', 'reannounce')}>Reannounce to trackers</DropdownMenuItem>
@@ -301,24 +269,20 @@ export default function TorrentsPage({ filter, category, tag, onAdd }) {
           <DropdownMenuItem onSelect={() => act('bottomPrio', 'move to the bottom of the queue')}>Move to bottom of queue</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <button type="button" className="rs-fm-tool is-danger" disabled={none} onClick={() => setDeleting(picked)}><Trash2 size={15} /> Remove…</button>
-      <span className="rs-fm-tool-fill" />
-      {activeCategory && <button type="button" className="rs-fm-tool" onClick={() => openCategory(activeCategory)}><Settings size={15} /> Category folder</button>}
+      <button type="button" className="booth-bulk__btn is-danger" disabled={none} onClick={() => setDeleting(picked)}><Trash2 size={15} /> Remove…</button>
+      <button type="button" className="booth-bulk__btn" onClick={() => setSelected(new Set())}>Clear</button>
+    </div>}
+    <div className="console-table-toolbar">
+      <input type="checkbox" checked={allPicked} onChange={() => setSelected(allPicked ? new Set() : new Set(shown.map(t => t.hash)))} aria-label="Select all" />
+      <label className="booth-search"><Search size={14} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, tag, or hash" aria-label="Filter by name, tag, or hash" /></label>
+      <select className="console-select" aria-label="Sort" value={sort.key} onChange={e => setSort({ key: e.target.value, dir: SORT_FIRST_DIR[e.target.value] || 'desc' })}>{SORT_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <button type="button" className="spk-btn spk-btn--ghost spk-btn--icon-sm" aria-label={sort.dir === 'asc' ? 'Sorted ascending, reverse' : 'Sorted descending, reverse'} onClick={() => setSort(cur => ({ ...cur, dir: cur.dir === 'asc' ? 'desc' : 'asc' }))}>{sort.dir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />}</button>
+      <span className="booth-sp" />
+      {activeCategory && <Button size="sm" variant="ghost" onClick={() => openCategory(activeCategory)}><Settings size={14} /> Category folder</Button>}
+      <span className="console-muted" style={{ fontSize: 12 }}>Stages: download · move · scan · match</span>
     </div>
-    <div className="rs-dl-table" role="grid" aria-label="Torrents">
-      <div className="rs-dl-head" role="row">
-        <span className="rs-fm-check rs-dl-check-col"><input type="checkbox" checked={allPicked} onChange={() => setSelected(allPicked ? new Set() : new Set(shown.map(t => t.hash)))} aria-label="Select all" /></span>
-        <SortHeader id="name" label="Name" sort={sort} onSort={setSort} />
-        <SortHeader id="status" label="Status" sort={sort} onSort={setSort} />
-        <SortHeader id="down" label="Down" sort={sort} onSort={setSort} num />
-        <SortHeader id="up" label="Up" sort={sort} onSort={setSort} num />
-        <SortHeader id="size" label="Size" sort={sort} onSort={setSort} num />
-        <SortHeader id="eta" label="ETA" sort={sort} onSort={setSort} num />
-        <SortHeader id="added" label="Added" sort={sort} onSort={setSort} num />
-        <SortHeader id="peers" label="Peers" sort={sort} onSort={setSort} num />
-        <SortHeader id="ratio" label="Ratio" sort={sort} onSort={setSort} num />
-      </div>
-      {shown.map(t => <TorrentRow key={t.hash} t={t} selected={selected.has(t.hash)} onToggle={shift => toggle(t.hash, shift)} onOpen={() => setOpenHash(t.hash)} />)}
+    <div className="booth-trows" role="grid" aria-label="Torrents">
+      {shown.map(t => <TorrentRow key={t.hash} t={t} tone={catTone(t.category)} selected={selected.has(t.hash)} onToggle={shift => toggle(t.hash, shift)} onOpen={() => setOpenHash(t.hash)} />)}
       {!shown.length && <div className="rs-file-empty">
         <Download size={30} />
         <h2>{torrents.length ? 'Nothing here' : 'No torrents yet'}</h2>
@@ -339,5 +303,6 @@ export default function TorrentsPage({ filter, category, tag, onAdd }) {
     <TorrentDetails torrent={open} onClose={() => setOpenHash(null)} onChanged={reload} onMove={t => setMoving([t])} onDelete={t => setDeleting([t])} />
     <DeleteTorrentsDialog torrents={deleting} onClose={() => setDeleting(null)} onDone={() => { setDeleting(null); setSelected(new Set()); setOpenHash(null); reload(); }} />
     <MoveTorrentsDialog torrents={moving} onClose={() => setMoving(null)} onDone={() => { setMoving(null); reload(); }} />
+    </section>
   </div>;
 }

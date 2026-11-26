@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { UsersPage } from './UsersPage';
 import { Button, Checkbox } from '@spatika/react';
 import { Copy, KeyRound, LogOut, ScrollText, ShieldCheck, ShieldOff, Trash2, UserCheck, UserX, Users } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@spatika/react';
@@ -71,8 +72,9 @@ function ActivityPanel({ userId }) {
   </Panel>;
 }
 
-export function UserDetailPage() {
-  const { id } = useParams();
+export function UserDetail({ id: idProp }) {
+  const { id: routeId } = useParams();
+  const id = idProp != null ? String(idProp) : routeId;
   const navigate = useNavigate();
   const session = useSession();
   const notify = useNotify();
@@ -241,4 +243,10 @@ export function UserDetailPage() {
     </>}
     <ResetPasswordDialog user={user} open={resetting} onOpenChange={setResetting} />
   </PageStack>;
+}
+
+// /admin/users/:id is People & access with that person open beside the list.
+export function UserDetailPage() {
+  const { id } = useParams();
+  return <UsersPage selectedId={id} />;
 }

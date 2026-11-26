@@ -30,6 +30,7 @@ const DiskDetail = page(() => import('./console/pages/DiskDetailPage'), 'DiskDet
 const ScanRules = page(() => import('./console/pages/ScanRulesPage'), 'ScanRulesPage');
 const System = page(() => import('./console/pages/SystemPage'), 'SystemPage');
 const Analytics = page(() => import('./console/pages/AnalyticsPage'), 'AnalyticsPage');
+const Activity = page(() => import('./console/pages/ActivityPage'), 'ActivityPage');
 const Review = page(() => import('./console/pages/ReviewPage'), 'ReviewPage');
 const Duplicates = page(() => import('./console/pages/DuplicatesPage'), 'DuplicatesPage');
 const DVDs = page(() => import('./console/pages/DVDsPage'), 'DVDsPage');
@@ -61,7 +62,9 @@ function Routed() {
       <Route path="/admin/libraries/:id" element={<LibraryDetail />} />
       <Route path="/admin/videos" element={<Videos />} />
       <Route path="/admin/system" element={<System />} />
-      <Route path="/admin/analytics" element={<Analytics />} />
+      <Route path="/admin/insights" element={<Analytics />} />
+      <Route path="/admin/analytics" element={<Navigate to="/admin/insights" replace />} />
+      <Route path="/admin/activity" element={<Activity />} />
       <Route path="/admin/review" element={<Review />} />
       <Route path="/admin/duplicates" element={<Duplicates />} />
       <Route path="/admin/dvds" element={<DVDs />} />

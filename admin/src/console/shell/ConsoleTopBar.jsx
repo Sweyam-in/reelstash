@@ -2,9 +2,10 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
-  DropdownMenuSeparator, DropdownMenuTrigger, SearchTrigger, THEME_IDS, TopBar, useSpatikaTheme,
+  DropdownMenuSeparator, DropdownMenuTrigger, SearchTrigger, TopBar, useSpatikaTheme,
 } from '@spatika/react';
-import { Bell, ChevronDown, Film, Lock, LogOut, Palette, Tv } from 'lucide-react';
+import { Bell, CalendarClock, Download, Film, HardDrive, LibraryBig, Lock, LogOut, Moon, Plus, Sun, Puzzle, Tv, Upload, UserPlus, Webhook } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAppLock } from '../../components/AppLock';
 import { useNotifications } from '../../components/Notifications';
 import { mediaHref } from '../../appLinks';
@@ -13,36 +14,66 @@ import { navEntryFor } from '../lib/navigation';
 import { useSignals } from '../lib/signals';
 import { useRecentMedia } from '../../shell';
 import { useOpenLink } from '../../workspaces';
-import { Status } from '../components/States';
 import { UserAvatar } from '../components/Detail';
 import { useCrumbValue } from './Breadcrumbs';
 
 // Explicit label wins (e.g. "staging"); local dev builds are always tagged.
 const ENV_LABEL = import.meta.env.VITE_ADMIN_ENV_LABEL || (import.meta.env.DEV ? 'development' : null);
 
-const THEME_NAMES = { neelam: 'Midnight', sandhya: 'Dusk', mukta: 'Light', usha: 'Warm light' };
-
-function ThemePicker() {
+// The console has the board's two modes. The kit's light themes both render as Light, its dark
+// ones as Dark, so a saved older choice still lands on the right mode.
+const DARK_THEMES = ['neelam', 'sandhya'];
+function ThemeItems() {
   const { theme, setTheme } = useSpatikaTheme();
+  const mode = DARK_THEMES.includes(theme) ? 'neelam' : 'usha';
+  return <>
+    <DropdownMenuLabel>Appearance</DropdownMenuLabel>
+    <DropdownMenuRadioGroup value={mode} onValueChange={setTheme}>
+      <DropdownMenuRadioItem value="usha"><Sun size={14} aria-hidden="true" />Light</DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="neelam"><Moon size={14} aria-hidden="true" />Dark</DropdownMenuRadioItem>
+    </DropdownMenuRadioGroup>
+  </>;
+}
+
+// One entry for making something new. Admin pages open their dialog from ?new=1; Files and
+// Downloads are other bundles, so those two load the page.
+const ADD_ITEMS = [
+  { group: 'Media', items: [
+    { label: 'Torrent or magnet link', icon: Download, href: '/downloads?add=1' },
+    { label: 'Upload files', icon: Upload, href: '/files' },
+  ] },
+  { group: 'Library', items: [
+    { label: 'Library', icon: LibraryBig, to: '/admin/libraries?new=1' },
+    { label: 'Storage location', icon: HardDrive, to: '/admin/storage?new=1' },
+  ] },
+  { group: 'People & automation', items: [
+    { label: 'Person who signs in', icon: UserPlus, to: '/admin/users?new=1' },
+    { label: 'Schedule', icon: CalendarClock, to: '/admin/automation?new=1' },
+    { label: 'Webhook', icon: Webhook, to: '/admin/notifications?new=1' },
+    { label: 'Plugin', icon: Puzzle, to: '/admin/plugins?new=1' },
+  ] },
+];
+
+export function AddMenu() {
+  const navigate = useNavigate();
   return <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Choose theme"><Palette size={16} /></Button></DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
-      <DropdownMenuLabel>Appearance</DropdownMenuLabel>
-      <DropdownMenuRadioGroup value={THEME_IDS.includes(theme) ? theme : 'usha'} onValueChange={setTheme}>
-        {THEME_IDS.map(id => <DropdownMenuRadioItem key={id} value={id}>{THEME_NAMES[id] || id}</DropdownMenuRadioItem>)}
-      </DropdownMenuRadioGroup>
+    <DropdownMenuTrigger asChild><Button type="button" variant="outline" leadingIcon={<Plus size={14} />} className="console-add">Add</Button></DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="console-add-menu">
+      {ADD_ITEMS.map((group, index) => <React.Fragment key={group.group}>
+        {index > 0 && <DropdownMenuSeparator />}
+        <DropdownMenuLabel>{group.group}</DropdownMenuLabel>
+        {group.items.map(item => <DropdownMenuItem key={item.label} onSelect={() => (item.to ? navigate(item.to) : window.location.assign(item.href))}><item.icon size={14} aria-hidden="true" />{item.label}</DropdownMenuItem>)}
+      </React.Fragment>)}
     </DropdownMenuContent>
   </DropdownMenu>;
 }
 
-function HealthPill() {
+export function useHealthLine() {
   const { summary, healthError, healthLoading, health } = useSignals();
   const label = healthLoading && !health ? 'Checking…' : healthError && !health ? 'Status unavailable' : summary.label;
-  const tone = healthError && !health ? 'warn' : summary.tone;
-  return <Link to="/admin/system" className="console-health-pill" data-tone={tone} aria-label={`System status: ${label}`}>
-    <Status tone={tone}><span className="console-health-pill__label">{label}</span></Status>
-  </Link>;
+  return { label, tone: healthError && !health ? 'warn' : summary.tone };
 }
+
 
 function Notices({ openLink }) {
   const notes = useNotifications();
@@ -86,8 +117,6 @@ export function ConsoleTopBar({ session, onSignOut, onOpenCommand, restricted = 
 
   return <TopBar className="console-topbar"
     title={<nav aria-label="Breadcrumb" className="console-topbar__crumbs">
-      <Link to="/admin" className="console-topbar__title-link"><span className="console-topbar__product">ReelStash Admin</span></Link>
-      <span className="console-topbar__sep console-topbar__sep--lead" aria-hidden="true">/</span>
       {trail.map(t => <React.Fragment key={t.to}><Link to={t.to} className="console-topbar__crumb">{t.label}</Link><span className="console-topbar__sep" aria-hidden="true">/</span></React.Fragment>)}
       {isDetail ? <>
         <Link to={entry.path} className="console-topbar__crumb">{pageLabel}</Link>
@@ -97,15 +126,12 @@ export function ConsoleTopBar({ session, onSignOut, onOpenCommand, restricted = 
       {ENV_LABEL && <span className="console-env-tag" data-env={ENV_LABEL.toLowerCase()}>{ENV_LABEL.charAt(0).toUpperCase() + ENV_LABEL.slice(1)}</span>}
     </nav>}
     actions={<div className="console-topbar__actions">
-      {!restricted && <HealthPill />}
-      <ThemePicker />
+      {!restricted && <AddMenu />}
       {!restricted && <Notices openLink={openLink} />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="ghost" className="console-topbar__profile" aria-label="Account menu">
             <UserAvatar name={name} email={session?.email} size={28} />
-            <span className="console-topbar__profile-text"><span className="console-topbar__profile-name">{name}</span><span className="console-topbar__profile-role">Administrator</span></span>
-            <ChevronDown size={14} aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -115,10 +141,12 @@ export function ConsoleTopBar({ session, onSignOut, onOpenCommand, restricted = 
           {appLock?.hasPin && <DropdownMenuItem onSelect={() => appLock.lockNow()}><Lock size={14} />Lock now</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => appLock?.openSettings()}><Lock size={14} />PIN lock…</DropdownMenuItem>
           <DropdownMenuSeparator />
+          <ThemeItems />
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onSignOut}><LogOut size={14} />Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>}>
-    {!restricted && <SearchTrigger hotkey onOpen={onOpenCommand} placeholder="Search pages, videos, people, actions…" className="console-topbar__search" />}
+    {!restricted && <SearchTrigger hotkey onOpen={onOpenCommand} placeholder="Search titles, people, torrents, actions" className="console-topbar__search" />}
   </TopBar>;
 }

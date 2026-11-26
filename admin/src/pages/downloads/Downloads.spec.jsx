@@ -53,22 +53,25 @@ describe('torrent list sorting', () => {
   }
 
   function names() {
-    return screen.getAllByRole('row').slice(1).map(row => row.querySelector('.rs-dl-name').textContent);
+    return screen.getAllByRole('row').map(row => row.querySelector('.booth-trow__main b').textContent);
   }
 
-  it('sorts by the status you see and by download speed, and keeps the column on later clicks', async () => {
+  it('sorts by the status you see and by download speed, and reverses on request', async () => {
     const user = userEvent.setup();
     renderList();
     expect(names()).toEqual(['Broken', 'Fast', 'Slow']);
-    await user.click(screen.getByRole('button', { name: 'Status' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'status');
     expect(names()).toEqual(['Slow', 'Fast', 'Broken']);
-    await user.click(screen.getByRole('button', { name: 'Down' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'down');
     expect(names()).toEqual(['Fast', 'Slow', 'Broken']);
-    await user.click(screen.getByRole('button', { name: 'Down' }));
+    await user.click(screen.getByRole('button', { name: /reverse/ }));
     expect(names()).toEqual(['Broken', 'Slow', 'Fast']);
-    await user.click(screen.getByRole('button', { name: 'Down' }));
-    expect(names()).toEqual(['Fast', 'Slow', 'Broken']);
-    expect(screen.getByRole('button', { name: 'Down' })).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('draws each torrent with its stage on the way into a library', () => {
+    renderList();
+    expect(screen.getAllByText(/Downloading 50%/).length).toBe(2);
+    expect(screen.getByText('Download failed')).toBeInTheDocument();
   });
 });
 

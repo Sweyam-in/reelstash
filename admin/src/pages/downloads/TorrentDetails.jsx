@@ -8,6 +8,7 @@ import {
   applyTorrentRules, getTorrentDetails, getTorrentPeers, renameTorrent, setTorrentFilePriority, setTorrentLimits, torrentAction,
 } from '../../api';
 import { formatBytes } from '../../format';
+import StageTrack from './StageTrack';
 import {
   filesHref, folderLabel, formatPercent, formatRatio, formatSpan, formatSpeed, fromKiB, isStopped, moveLabel, toKiB,
   torrentState, torrentTags,
@@ -168,6 +169,7 @@ export default function TorrentDetails({ torrent, onClose, onChanged, onMove, on
           <TabsTrigger value="peers">Peers</TabsTrigger>
         </TabsList>
         <TabsContent value="general">
+          <StageTrack torrent={torrent} wide />
           <dl className="rs-dl-fields">
             <Field label="Folder">{torrent.folder ? <>{folderLabel(torrent.folder)}{href && <a className="rs-dl-link" href={href}><ExternalLink size={12} /> Open in Files</a>}</> : torrent.save_path}</Field>
             {torrent.library && <Field label="Library">{torrent.library.name}</Field>}

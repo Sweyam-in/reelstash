@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AppShell, MobileTabBar, useAppShell } from '@spatika/react';
-import { Film, ListChecks, Menu, Search, House } from 'lucide-react';
+import { ClipboardCheck, LibraryBig, Menu, Search, House } from 'lucide-react';
 import { navEntryFor, SHORTCUTS } from '../lib/navigation';
 import { ConsoleSidebar } from './ConsoleSidebar';
 import { ConsoleTopBar } from './ConsoleTopBar';
+import { SideSections } from '../components/Layout';
 import { CommandPalette } from './CommandPalette';
 import { CrumbProvider, useCrumbValue } from './Breadcrumbs';
 import { AdminErrorBoundary } from './AdminErrorBoundary';
@@ -17,8 +18,8 @@ function PhoneNav({ onSearch, searchOpen }) {
   const shell = useAppShell();
   const items = [
     { id: 'home', label: 'Home', icon: House, active: pathname === '/admin', onClick: () => navigate('/admin') },
-    { id: 'videos', label: 'Videos', icon: Film, active: pathname.startsWith('/admin/videos'), onClick: () => navigate('/admin/videos') },
-    { id: 'jobs', label: 'Jobs', icon: ListChecks, active: pathname.startsWith('/admin/jobs'), onClick: () => navigate('/admin/jobs') },
+    { id: 'review', label: 'Review', icon: ClipboardCheck, active: pathname.startsWith('/admin/review') || pathname.startsWith('/admin/duplicates'), onClick: () => navigate('/admin/review') },
+    { id: 'library', label: 'Library', icon: LibraryBig, active: navEntryFor(pathname)?.parent?.id === 'library', onClick: () => navigate('/admin/videos') },
     { id: 'search', label: 'Search', icon: Search, active: searchOpen, onClick: onSearch },
     { id: 'menu', label: 'Menu', icon: Menu, active: shell?.mobileOpen, onClick: () => shell?.setMobileOpen(true) },
   ];
@@ -30,8 +31,8 @@ const isTypingTarget = target => !!target && (['INPUT', 'TEXTAREA', 'SELECT'].in
 function DocumentTitle() {
   const { pathname } = useLocation();
   const crumb = useCrumbValue();
-  const label = navEntryFor(pathname)?.label ?? 'Dashboard';
-  useEffect(() => { document.title = `${crumb && pathname !== navEntryFor(pathname)?.path ? `${crumb} · ` : ''}${label} · ReelStash Admin`; }, [label, crumb, pathname]);
+  const label = navEntryFor(pathname)?.label ?? 'Home';
+  useEffect(() => { document.title = `${crumb && pathname !== navEntryFor(pathname)?.path ? `${crumb} · ` : ''}${label} · ReelStash`; }, [label, crumb, pathname]);
   return null;
 }
 
@@ -79,7 +80,7 @@ export function ConsoleLayout({ session, onSignOut, restricted = false, children
         topbar={<ConsoleTopBar session={session} onSignOut={onSignOut} restricted={restricted} onOpenCommand={() => setCommandOpen(true)} />}
         mobileNav={restricted ? undefined : <PhoneNav onSearch={() => setCommandOpen(true)} searchOpen={commandOpen} />}>
         <div className="console-shell__content">
-          <AdminErrorBoundary resetKeys={[pathname]}>{children}</AdminErrorBoundary>
+          <AdminErrorBoundary resetKeys={[pathname]}><SideSections>{children}</SideSections></AdminErrorBoundary>
         </div>
       </AppShell>
       {!restricted && <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />}

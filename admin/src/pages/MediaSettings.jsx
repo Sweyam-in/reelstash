@@ -4,10 +4,11 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogBody, DialogContent, DialogHeader, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger,
   FormField, Input, SegmentedControl, Tabs, TabsContent, TabsList, TabsTrigger, useToast,
 } from '@spatika/react';
-import { ArrowDown, ArrowUp, Film, ImageUp, ChevronDown, Minus, Plus, RefreshCw, Search, Sparkles, Trash2, Unlink, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Film, Maximize2, ImageUp, ChevronDown, Minus, Plus, RefreshCw, Search, Sparkles, Trash2, Unlink, X } from 'lucide-react';
 import {
   artworkUrl, deleteMediaItem, deleteMediaPoster, deleteMediaBackdrop, mediaFrameUrl, requestPreview, setPosterFromFrame, setBackdropFromFrame, uploadMediaPoster, uploadMediaBackdrop, getCategories, getMediaItem, getMediaMatchState, getMediaLinkedRecords, getProviders, linkMediaProvider, getPerformers, getSeries, getStudios, performerImageUrl, setMediaReel, setMediaSeries, studioImageUrl, matchMediaProvider, searchMediaProviders, unmatchMediaProvider, updateMediaMetadata,
 } from '../api';
+import { mediaHref } from '../appLinks';
 import { EditorHeading } from './EditorHeading';
 import { ChipEditor } from './editorParts';
 import { SearchCombobox, Thumb } from '../components/SearchCombobox';
@@ -720,7 +721,9 @@ function dirtyFields(form) {
  * header's Save button; every save writes the database and the title's NFO files.
  * `onChanged` fires after an edit so the page behind can refresh.
  */
-export default function MediaSettings({ mediaItemId, open, onOpenChange, onChanged, canDelete, onDeleted, initialTab = 'details' }) {
+// `docked` renders the editor as a pane beside a list instead of a dialog; the parent asks before
+// switching titles while `onDirtyChange` reports unsaved edits.
+export default function MediaSettings({ mediaItemId, open, onOpenChange, onChanged, canDelete, onDeleted, initialTab = 'details', docked = false, onDirtyChange, onPrev, onNext, onExpand }) {
   const { toast } = useToast();
   const [item, setItem] = useState(null);
   // `base` is the saved state the draft was built from, so a reload (after a poster or match change) keeps edits.
@@ -784,6 +787,9 @@ export default function MediaSettings({ mediaItemId, open, onOpenChange, onChang
     }
   }
 
+  const isDirty = dirty.length > 0;
+  useEffect(() => { onDirtyChange?.(isDirty); }, [isDirty]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function requestOpenChange(next) {
     if (!next && dirty.length) setConfirmClose(true);
     else onOpenChange(next);
@@ -791,13 +797,27 @@ export default function MediaSettings({ mediaItemId, open, onOpenChange, onChang
 
   const edited = key => dirty.includes(key) ? <span className="rs-pm-dirty" aria-label="Unsaved changes" /> : null;
 
-  return <Dialog open={open} onOpenChange={requestOpenChange}>
-    <DialogContent size="xl" className="rs-pm">
-      <DialogHeader className="rs-pm-header">
+  const Shell = docked ? DockedShell : DialogShell;
+  return <Shell open={open} onOpenChange={requestOpenChange} title={item?.title}>
+      {docked ? <Shell.Header className="rs-pm-dock-head">
+        {item ? <img className="rs-pm-dock-poster" src={artworkUrl(item.id, 'poster', item.posterImageId)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} /> : <span className="rs-pm-dock-poster" />}
+        <div className="rs-pm-dock-title">
+          <b>{item?.title || 'Loading…'}</b>{item?.releaseDate && <span className="console-muted"> {item.releaseDate.slice(0, 4)}</span>}
+          {item && <div className="rs-pm-dock-chips">
+            {item.studioName && <span className="booth-chip booth-chip--o">{item.studioName}</span>}
+            {item.seriesName && <span className="booth-chip booth-chip--o">{item.seriesName}{item.seriesPosition ? ` #${item.seriesPosition}` : ''}</span>}
+            <a className="console-link console-small" href={mediaHref(`/library/${item.id}`)} target="_blank" rel="noopener">Open in library</a>
+          </div>}
+        </div>
+        {onPrev && <Button variant="ghost" size="icon-sm" aria-label="Previous title" title="Previous title" onClick={onPrev}><ArrowUp size={16} /></Button>}
+        {onNext && <Button variant="ghost" size="icon-sm" aria-label="Next title" title="Next title" onClick={onNext}><ArrowDown size={16} /></Button>}
+        {onExpand && <Button variant="ghost" size="icon-sm" aria-label="Open full screen" title="Open full screen" onClick={onExpand}><Maximize2 size={15} /></Button>}
+        <Button variant="ghost" size="icon-sm" aria-label="Close editor" onClick={() => requestOpenChange(false)}><X size={16} /></Button>
+      </Shell.Header> : <Shell.Header className="rs-pm-header">
         <EditorHeading kind="Video" name={item?.title} facts={[item?.studioName, item?.releaseDate?.slice(0, 4), item?.seriesName && `${item.seriesName}${item.seriesPosition ? ` #${item.seriesPosition}` : ''}`]} libraryPath={item && `/library/${item.id}`} />
         {form && <Button disabled={!canSave} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}
-      </DialogHeader>
-      <DialogBody>
+      </Shell.Header>}
+      <Shell.Body>
         {!item && <p className="rs-pm-muted">Loading…</p>}
         {item && form && <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
@@ -823,8 +843,13 @@ export default function MediaSettings({ mediaItemId, open, onOpenChange, onChang
             <TabsContent value="file"><FileTab item={item} canDelete={canDelete} onDeleted={onDeleted} /></TabsContent>
           </div>
         </Tabs>}
-      </DialogBody>
-    </DialogContent>
+      </Shell.Body>
+      {docked && form && <div className="booth-savebar rs-pm-dock-save">
+        {dirty.length > 0 ? <span className="booth-chip" data-tone="sig">{dirty.length === 1 ? '1 change' : `${dirty.length} changes`}</span> : <span className="console-muted console-small">No changes</span>}
+        <span className="booth-sp" />
+        <Button variant="ghost" disabled={!dirty.length || saving} onClick={() => setForm(prev => ({ ...prev, draft: prev.base }))}>Discard</Button>
+        <Button disabled={!canSave} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
+      </div>}
     <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -837,5 +862,24 @@ export default function MediaSettings({ mediaItemId, open, onOpenChange, onChang
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  </Shell>;
+}
+
+// The two ways the editor is shown. Both take the same header and body.
+// Children are the header, the body and the discard-changes alert; the alert sits outside the dialog content.
+function DialogShell({ open, onOpenChange, children }) {
+  const parts = React.Children.toArray(children);
+  const alert = parts.pop();
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent size="xl" className="rs-pm">{parts}</DialogContent>
+    {alert}
   </Dialog>;
 }
+function DockedShell({ title, children }) {
+  return <section className="rs-pm rs-pm--docked" aria-label={title ? `Edit ${title}` : 'Edit title'}>{children}</section>;
+}
+const Passthrough = Tag => function ShellPart({ className, children }) { return <Tag className={className}>{children}</Tag>; };
+DialogShell.Header = DialogHeader;
+DialogShell.Body = DialogBody;
+DockedShell.Header = Passthrough('header');
+DockedShell.Body = Passthrough('div');

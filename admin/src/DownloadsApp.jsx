@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
-import {
-  AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, CircleAlert, CircleStop, Download, Gauge, History, Hourglass, Inbox, ListFilter,
-  Plus, Settings, Sprout, Tag, Turtle, Workflow, Zap,
-} from 'lucide-react';
-import { AppShell, Button, NavItem, NavSection, Sidebar, SpatikaThemeProvider, Toaster, TopBar, useToast } from '@spatika/react';
+import { AlertTriangle, Gauge, Plus, Turtle } from 'lucide-react';
+import { AppShell, Button, SpatikaThemeProvider, Toaster, TopBar, useToast } from '@spatika/react';
+import { ConsoleSidebar } from './console/shell/ConsoleSidebar';
+import { SignalsProvider } from './console/lib/signals';
 import { getDownloads, toggleAltSpeed } from './api';
 import { AppLockProvider } from './components/AppLock';
 import { NotificationsProvider } from './components/Notifications';
 import { AuthGate, HeaderActions, ScrollReset, useRecentMedia } from './shell';
-import { AppWorkspaceSwitcher, OPEN_LIBRARY, useOpenLink, useStoredTheme } from './workspaces';
-import { FILTERS, filterCounts, formatRate, formatSpeed, torrentTags } from './downloadsModel';
+import { OPEN_LIBRARY, useOpenLink, useStoredTheme } from './workspaces';
+import { FILTERS, filterCounts, formatRate, torrentTags } from './downloadsModel';
 import { DownloadsContext } from './pages/downloads/context';
 import TorrentsPage from './pages/downloads/TorrentsPage';
 import AddTorrentDialog from './pages/downloads/AddTorrentDialog';
@@ -23,7 +22,6 @@ import downloadsLogo from './assets/logo-downloads.svg';
 // ReelStash Downloads: qBittorrent, managed from ReelStash (downloads.html), deployed beside
 // Admin and Files — see workspaces.jsx. Admins only; the server talks to qBittorrent.
 
-const FILTER_ICON = { all: Inbox, downloading: Download, seeding: Sprout, completed: CheckCircle2, stopped: CircleStop, active: Zap, stalled: Hourglass, errored: CircleAlert };
 
 // The live torrent list: refreshed every 2 seconds while the tab is visible, every 15 in the
 // background (the server itself only polls qBittorrent quickly while someone is looking).
@@ -47,18 +45,9 @@ function useDownloadsFeed() {
   return { snap, error, reload };
 }
 
-function SpeedMeter({ server, onToggleAlt, busy }) {
-  const alt = !!server?.use_alt_speed_limits;
-  const limit = value => (value > 0 ? ` (limit ${formatSpeed(value)})` : '');
-  return <div className="rs-dl-speed" aria-label="Transfer speed">
-    <span title={`Download${limit(server?.dl_rate_limit)}`}><ArrowDown size={14} />{formatRate(server?.dl_info_speed)}</span>
-    <span title={`Upload${limit(server?.up_rate_limit)}`}><ArrowUp size={14} />{formatRate(server?.up_info_speed)}</span>
-    <button type="button" className={`rs-dl-alt${alt ? ' is-on' : ''}`} aria-pressed={alt} disabled={busy} onClick={onToggleAlt}
-      title={alt ? 'Alternative speed limits are on' : 'Use alternative speed limits'} aria-label="Alternative speed limits"><Turtle size={16} /></button>
-  </div>;
-}
 
-const PAGE_TITLE = { '/downloads/rules': 'Move rules', '/downloads/history': 'History', '/downloads/settings': 'Settings' };
+const CATEGORY_COLORS = ['#8EE3CF', '#88B8E8', '#E8C07A', '#C098D0', '#E8928D', '#7EC8A4'];
+const PAGE_TITLE = { '/downloads/rules': 'Arrivals · Move rules', '/downloads/history': 'Arrivals · History', '/downloads/settings': 'Arrivals · Settings' };
 
 function DownloadsShell({ session, onSignOut }) {
   const location = useLocation();
@@ -68,7 +57,7 @@ function DownloadsShell({ session, onSignOut }) {
   const [theme, setTheme] = useStoredTheme('reelstash-downloads-theme', 'mukta');
   const { recentItems, unseen, markSeen } = useRecentMedia();
   const feed = useDownloadsFeed();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(() => new URLSearchParams(window.location.search).get('add') === '1');
   const [categoryDialog, setCategoryDialog] = useState(null); // null closed, { category } to edit, {} to add
   const [altBusy, setAltBusy] = useState(false);
 
@@ -98,59 +87,69 @@ function DownloadsShell({ session, onSignOut }) {
   }
 
   const connected = !!feed.snap?.connected;
-  const sidebar = <Sidebar
-    header={<AppWorkspaceSwitcher current="downloads" canAdmin={session.isAdmin} />}
-    footer={<NavItem label="Settings" icon={<Settings size={18} />} active={location.pathname === '/downloads/settings'} asChild><Link to="/downloads/settings" /></NavItem>}
-  >
-    <NavSection title="Torrents">
-      {FILTERS.map(f => {
-        const Icon = FILTER_ICON[f.id] || ListFilter;
-        return <NavItem key={f.id} label={f.label} icon={<Icon size={18} />} active={filter === f.id} meta={counts[f.id] ? counts[f.id] : null} asChild>
-          <Link to={f.id === 'all' ? '/downloads' : `/downloads?filter=${f.id}`} />
-        </NavItem>;
-      })}
-    </NavSection>
-    <NavSection title="Categories" action={<button type="button" className="rs-nav-plus" aria-label="Add category" disabled={!connected} onClick={() => setCategoryDialog({})}><Plus size={14} /></button>}>
-      <NavItem label="Uncategorized" icon={<Tag size={18} />} active={category === '-'} meta={categoryCounts['-'] || null} asChild><Link to="/downloads?category=-" /></NavItem>
-      {(feed.snap?.categories || []).map(c => <NavItem key={c.name} label={c.name} icon={<Tag size={18} />} active={category === c.name} meta={categoryCounts[c.name] || null} asChild>
-        <Link to={`/downloads?category=${encodeURIComponent(c.name)}`} />
-      </NavItem>)}
-    </NavSection>
-    {!!feed.snap?.tags?.length && <NavSection title="Tags">
-      {feed.snap.tags.map(t => <NavItem key={t} label={t} icon={<Tag size={18} />} active={tag === t} meta={tagCounts[t] || null} asChild>
-        <Link to={`/downloads?tag=${encodeURIComponent(t)}`} />
-      </NavItem>)}
-    </NavSection>}
-    <NavSection title="Automation">
-      <NavItem label="Move rules" icon={<Workflow size={18} />} active={location.pathname === '/downloads/rules'} meta={feed.snap?.autoMove ? 'On' : null} asChild><Link to="/downloads/rules" /></NavItem>
-      <NavItem label="History" icon={<History size={18} />} active={location.pathname === '/downloads/history'} asChild><Link to="/downloads/history" /></NavItem>
-    </NavSection>
-  </Sidebar>;
+  // Arrivals sits in the shared ReelStash sidebar; its filters, categories and tags are the second column.
+  const sidebar = <ConsoleSidebar session={session} current="downloads"
+    meta={{ arrivals: counts.downloading ? <span className="console-nav-count" data-tone="accent" aria-label={`${counts.downloading} downloading`}>{counts.downloading} ↓</span> : null }} />;
+  // The board's filter column: state, categories and tags, inside the page beside the list.
+  const filterColumn = <nav className="booth-filters" aria-label="Filter arrivals">
+    <span className="booth-cap booth-filters__cap">State</span>
+    {FILTERS.map(f => <Link key={f.id} className="booth-ri" aria-current={filter === f.id ? 'page' : undefined} to={f.id === 'all' ? '/downloads' : `/downloads?filter=${f.id}`}>{f.label}<span className="booth-ri__ct">{counts[f.id] || ''}</span></Link>)}
+    <span className="booth-cap booth-filters__cap booth-filters__cap--gap">Categories <button type="button" className="booth-filters__add" aria-label="Add category" disabled={!connected} onClick={() => setCategoryDialog({})}>+</button></span>
+    <Link className="booth-ri" aria-current={category === '-' ? 'page' : undefined} to="/downloads?category=-"><span className="booth-swatch" style={{ background: '#5B7570' }} />Uncategorized<span className="booth-ri__ct">{categoryCounts['-'] || ''}</span></Link>
+    {(feed.snap?.categories || []).map((c, i) => <Link key={c.name} className="booth-ri" aria-current={category === c.name ? 'page' : undefined} to={`/downloads?category=${encodeURIComponent(c.name)}`}><span className="booth-swatch" style={{ background: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }} />{c.name}<span className="booth-ri__ct">{categoryCounts[c.name] || ''}</span></Link>)}
+    {(feed.snap?.tags || []).length > 0 && <span className="booth-cap booth-filters__cap booth-filters__cap--gap">Tags</span>}
+    {(feed.snap?.tags || []).map(t => <Link key={t} className="booth-ri" aria-current={tag === t ? 'page' : undefined} to={`/downloads?tag=${encodeURIComponent(t)}`}>{t}<span className="booth-ri__ct">{tagCounts[t] || ''}</span></Link>)}
+  </nav>;
 
-  const title = PAGE_TITLE[location.pathname] || (category === '-' ? 'Uncategorized' : category || tag || FILTERS.find(f => f.id === filter)?.label || 'Torrents');
+  const section = location.pathname.replace(/\/$/, '');
+  const tabs = [
+    { label: 'In progress', to: '/downloads?filter=progress', on: onList && filter === 'progress', count: counts.progress },
+    { label: 'Seeding', to: '/downloads?filter=seeding', on: onList && filter === 'seeding', count: counts.seeding },
+    { label: 'All', to: '/downloads', on: onList && filter !== 'progress' && filter !== 'seeding', count: counts.all },
+    { label: 'Done', to: '/downloads/history', on: section === '/downloads/history' },
+    { label: 'Rules', to: '/downloads/rules', on: section === '/downloads/rules', count: feed.snap?.autoMove ? 'On' : null },
+    { label: 'Settings', to: '/downloads/settings', on: section === '/downloads/settings' },
+  ];
+  const crumb = PAGE_TITLE[section]?.replace('Arrivals · ', '') || null;
+  const alt = !!feed.snap?.server?.use_alt_speed_limits;
 
   return <DownloadsContext.Provider value={{ ...feed, torrents, openCategory: category => setCategoryDialog({ category }) }}>
     <SpatikaThemeProvider theme={theme} syncDocument={false} className="rs-media-theme rs-downloads-app">
-      <AppShell sidebar={sidebar} topbar={<TopBar className="rs-dl-topbar" title={<div className="rs-dl-title">
-        <span>{title}</span>
-        {feed.snap && !connected && <span className="rs-dl-offline" title={feed.snap.error || ''}><AlertTriangle size={14} /> {feed.snap.configured ? 'qBittorrent unreachable' : 'Not set up'}</span>}
-      </div>} actions={<>
-        {connected && <SpeedMeter server={feed.snap.server} onToggleAlt={flipAlt} busy={altBusy} />}
-        <Button size="sm" disabled={!connected} onClick={() => setAdding(true)}><Plus size={15} /> Add</Button>
+      <AppShell sidebar={sidebar} topbar={<TopBar className="console-topbar rs-dl-topbar" title={<nav aria-label="Breadcrumb" className="console-topbar__crumbs">
+        {crumb ? <><Link to="/downloads" className="console-topbar__crumb">Arrivals</Link><span className="console-topbar__sep" aria-hidden="true">›</span><span className="console-topbar__page" aria-current="page">{crumb}</span></> : <span className="console-topbar__page" aria-current="page">Arrivals</span>}
+        {feed.snap && !connected && <span className="booth-chip" data-tone="crit" title={feed.snap.error || ''}><AlertTriangle size={12} /> {feed.snap.configured ? 'qBittorrent unreachable' : 'Not set up'}</span>}
+      </nav>} actions={<div className="console-topbar__actions">
+        {connected && <span className="booth-speeds console-num" aria-label="Transfer speed">
+          <span className="booth-speeds__down" aria-hidden="true">↓</span><b title="Download">{formatRate(feed.snap.server?.dl_info_speed)}</b>
+          <span className="booth-speeds__up" aria-hidden="true">↑</span><b title="Upload">{formatRate(feed.snap.server?.up_info_speed)}</b>
+        </span>}
+        {connected && <Button size="sm" variant="outline" aria-pressed={alt} className={alt ? 'booth-on' : undefined} disabled={altBusy} onClick={flipAlt} title={alt ? 'Alternative speed limits are on' : 'Use alternative speed limits'}><Turtle size={14} /> Slow mode</Button>}
+        <Button variant="outline" disabled={!connected} onClick={() => setAdding(true)}><Plus size={14} /> Add</Button>
         <HeaderActions
           theme={theme} onThemeChange={setTheme}
           recentItems={recentItems} unseen={unseen} onMarkSeen={markSeen}
           session={session} onSignOut={onSignOut} openLink={openLink}
           accountItems={OPEN_LIBRARY}
         />
-      </>} />} density="compact" layout="inset"><div className="rs-media-surface rs-dl-surface">
-        <Routes>
-          <Route path="/downloads" element={<TorrentsPage filter={filter || 'all'} category={category ?? ''} tag={tag ?? ''} onAdd={() => setAdding(true)} />} />
-          <Route path="/downloads/rules" element={<MoveRulesPage />} />
-          <Route path="/downloads/history" element={<HistoryPage />} />
-          <Route path="/downloads/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/downloads" replace />} />
-        </Routes>
+      </div>} />} density="compact" layout="inset"><div className="rs-media-surface console-shell__content booth-ws">
+        <div className="console-stack">
+          <header className="console-page-header">
+            <div className="console-page-header__copy"><h1 className="console-page-header__title">Arrivals</h1><p className="console-page-header__subtitle">Each download from magnet link to playable title: downloading, moved by a rule, scanned into a library, matched.</p></div>
+            <div className="console-page-header__actions"><Button disabled={!connected} onClick={() => setAdding(true)}>Add torrents</Button></div>
+          </header>
+          <nav className="console-segmented-tabs console-segmented-tabs--page" aria-label="Arrivals sections">
+            {tabs.map(t => <Link key={t.label} to={t.to} aria-current={t.on ? 'page' : undefined}>{t.label}{t.count != null && t.count !== 0 && <span className="console-segmented-tabs__count">{t.count}</span>}</Link>)}
+          </nav>
+          {onList ? <div className="booth-arrivals">{filterColumn}<div className="booth-col rs-dl-surface">
+            <Routes><Route path="/downloads" element={<TorrentsPage filter={filter || 'all'} category={category ?? ''} tag={tag ?? ''} onAdd={() => setAdding(true)} />} /></Routes>
+          </div></div>
+            : <div className="rs-dl-surface"><Routes>
+              <Route path="/downloads/rules" element={<MoveRulesPage />} />
+              <Route path="/downloads/history" element={<HistoryPage />} />
+              <Route path="/downloads/settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/downloads" replace />} />
+            </Routes></div>}
+        </div>
       </div></AppShell>
       <AddTorrentDialog open={adding} onClose={() => setAdding(false)} categories={feed.snap?.categories || []} onAdded={feed.reload} />
       <CategoryDialog open={!!categoryDialog} category={categoryDialog?.category} onClose={() => setCategoryDialog(null)} onSaved={feed.reload} />
@@ -172,7 +171,7 @@ function AdminsOnly({ onSignOut }) {
 export default function DownloadsApp() {
   return <SpatikaThemeProvider defaultTheme="mukta" storageKey="reelstash-theme"><Toaster position="top-right"><BrowserRouter><ScrollReset /><AppLockProvider>
     <AuthGate appName="ReelStash Downloads" logo={downloadsLogo}>{(session, signOut) => session.isAdmin
-      ? <NotificationsProvider enabled><DownloadsShell session={session} onSignOut={signOut} /></NotificationsProvider>
+      ? <NotificationsProvider enabled><SignalsProvider><DownloadsShell session={session} onSignOut={signOut} /></SignalsProvider></NotificationsProvider>
       : <AdminsOnly onSignOut={signOut} />}
     </AuthGate>
   </AppLockProvider></BrowserRouter></Toaster></SpatikaThemeProvider>;

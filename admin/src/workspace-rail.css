@@ -1,0 +1,21 @@
+/* Files and Downloads inside the ReelStash sidebar: their own navigation moves into a second column. */
+.ws-layout { display: flex; min-height: calc(100dvh - var(--spk-topbar-h, 3.5rem)); }
+.ws-layout__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ws-rail { flex: 0 0 13.5rem; display: flex; flex-direction: column; gap: 0.9rem; padding: 0.9rem 0.6rem; border-right: 1px solid color-mix(in srgb, var(--spk-border, #d5ddda) 80%, transparent); background: color-mix(in srgb, var(--spk-canvas, #fff) 92%, var(--spk-text-primary, #000) 3%); overflow-y: auto; }
+.ws-rail__section { display: flex; flex-direction: column; gap: 1px; }
+.ws-rail__title { display: flex; align-items: center; justify-content: space-between; padding: 0.2rem 0.6rem 0.3rem; font-size: 0.6875rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--spk-text-secondary, #5f6e6a); }
+.ws-rail__item { display: flex; align-items: center; gap: 0.55rem; min-height: 2rem; padding: 0 0.6rem; border-radius: 0.4rem; color: var(--spk-text-primary); font-size: 0.8125rem; text-decoration: none; }
+.ws-rail__item svg { flex: none; color: var(--spk-text-secondary); width: 16px; height: 16px; }
+.ws-rail__item:hover { background: color-mix(in srgb, var(--spk-text-primary) 5%, transparent); }
+.ws-rail__item[aria-current='page'] { background: color-mix(in srgb, var(--spk-accent, #1e6e61) 13%, transparent); font-weight: 600; }
+.ws-rail__item[aria-current='page'] svg { color: var(--spk-accent, #1e6e61); }
+.ws-rail__item[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+.ws-rail__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-rail__meta { font-size: 0.75rem; color: var(--spk-text-secondary); font-variant-numeric: tabular-nums; }
+.ws-rail__foot { margin-top: auto; }
+@media (max-width: 760px) {
+  .ws-layout { flex-direction: column; }
+  .ws-rail { flex: none; flex-direction: row; flex-wrap: wrap; gap: 0.4rem 0.9rem; border-right: 0; border-bottom: 1px solid color-mix(in srgb, var(--spk-border, #d5ddda) 80%, transparent); }
+  .ws-rail__section { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .ws-rail__foot { margin-top: 0; }
+}
