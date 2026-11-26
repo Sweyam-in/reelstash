@@ -5,12 +5,12 @@ import { ClipboardCheck, LibraryBig, Menu, Search, House } from 'lucide-react';
 import { navEntryFor, SHORTCUTS } from '../lib/navigation';
 import { ConsoleSidebar } from './ConsoleSidebar';
 import { ConsoleTopBar } from './ConsoleTopBar';
+import { useSidebarCollapsed } from '../lib/sidebarState';
 import { SideSections } from '../components/Layout';
 import { CommandPalette } from './CommandPalette';
 import { CrumbProvider, useCrumbValue } from './Breadcrumbs';
 import { AdminErrorBoundary } from './AdminErrorBoundary';
 
-const COLLAPSED_KEY = 'reelstash-admin-sidebar-collapsed';
 
 function PhoneNav({ onSearch, searchOpen }) {
   const { pathname } = useLocation();
@@ -40,7 +40,7 @@ export function ConsoleLayout({ session, onSignOut, restricted = false, children
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [commandOpen, setCommandOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; } });
+  const [collapsed, setCollapsed] = useSidebarCollapsed();
   const chord = useRef(null);
 
   // The shell scrolls inside its main panel, so a route change keeps the old offset.
@@ -50,7 +50,6 @@ export function ConsoleLayout({ session, onSignOut, restricted = false, children
     window.scrollTo({ top: 0, left: 0 });
   }, [pathname]);
 
-  useEffect(() => { try { localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0'); } catch { /* convenience only */ } }, [collapsed]);
 
   // "g" then a letter jumps to a section; "/" opens search. ⌘K / Ctrl+K is handled by the top bar's search field.
   useEffect(() => {

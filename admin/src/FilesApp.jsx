@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ArrowUp, Clapperboard, Download, FileText, Folde
 import { AppShell, SpatikaThemeProvider, Toaster, TopBar } from '@spatika/react';
 import { ConsoleSidebar } from './console/shell/ConsoleSidebar';
 import { SignalsProvider } from './console/lib/signals';
+import { useSidebarCollapsed } from './console/lib/sidebarState';
 import { WorkspaceRail } from './components/WorkspaceRail';
 import { formatBytes } from './format';
 import { getFileLocations, listFiles } from './api';
@@ -102,6 +103,7 @@ function FilesShell({ session, onSignOut }) {
   useEffect(() => { filesChrome.setQuery(''); }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Files sits in the shared ReelStash sidebar; its own places are the second column.
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
   const sidebar = <ConsoleSidebar session={session} current="files" />;
   // The board's places column: locations with their free space, the open location's folders, and
   // (for admins) jumps to the same place in Library and Storage.
@@ -118,7 +120,7 @@ function FilesShell({ session, onSignOut }) {
 
   return <FilesChromeContext.Provider value={filesChrome}>
     <SpatikaThemeProvider theme={filesTheme} syncDocument={false} className="rs-media-theme rs-files-app">
-      <AppShell sidebar={sidebar} topbar={<TopBar className="console-topbar rs-files-topbar" title={<div className="rs-fm-nav">
+      <AppShell collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed} sidebar={sidebar} topbar={<TopBar className="console-topbar rs-files-topbar" title={<div className="rs-fm-nav">
         <button type="button" className="rs-fm-navbtn" aria-label="Back" title="Back (Alt+←)" disabled={!canGoBack(tabState)} onClick={() => stepHistory(goBack)}><ArrowLeft size={17} /></button>
         <button type="button" className="rs-fm-navbtn" aria-label="Forward" title="Forward (Alt+→)" disabled={!canGoForward(tabState)} onClick={() => stepHistory(goForward)}><ArrowRight size={17} /></button>
         <button type="button" className="rs-fm-navbtn" aria-label="Up one folder" title="Up (Alt+↑)" disabled={!pathParts.length} onClick={goUpFolder}><ArrowUp size={17} /></button>

@@ -698,3 +698,13 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 /* The kit sizes the sidebar body from its own width token; keep it inside the rail's padding. */
 .console-sidebar .spk-sidebar-body, .console-sidebar .spk-sidebar-header, .console-sidebar .spk-sidebar-footer { width: 100% !important; min-width: 0 !important; max-width: 100% !important; }
 .console-sidebar .spk-sidebar-body :is(ul, li, div) { min-width: 0; max-width: 100%; }
+
+/* People, studio and series editors on the board frame */
+.rs-ed-art { flex: none; display: grid; place-items: center; overflow: hidden; background: linear-gradient(160deg, #3D4660, #151A2A); color: #fff; font-weight: 700; }
+.rs-ed-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rs-ed-art--poster { width: 48px; height: 72px; border-radius: 5px; }
+.rs-ed-art--avatar { width: 56px; height: 56px; border-radius: 50%; font-size: 19px; }
+.rs-ed-art--logo { width: 72px; height: 44px; border-radius: 6px; font-size: 14px; background: var(--sunken); color: var(--ink-2); }
+.rs-ed-art--logo img { object-fit: contain; padding: 4px; }
+.rs-ed-facts { margin: 0; color: var(--ink-3); font-size: 13px; }
+.rs-ed-body--form .rs-pm-save { display: none; }

@@ -4,6 +4,7 @@ import { AlertTriangle, Gauge, Plus, Turtle } from 'lucide-react';
 import { AppShell, Button, SpatikaThemeProvider, Toaster, TopBar, useToast } from '@spatika/react';
 import { ConsoleSidebar } from './console/shell/ConsoleSidebar';
 import { SignalsProvider } from './console/lib/signals';
+import { useSidebarCollapsed } from './console/lib/sidebarState';
 import { getDownloads, toggleAltSpeed } from './api';
 import { AppLockProvider } from './components/AppLock';
 import { NotificationsProvider } from './components/Notifications';
@@ -88,6 +89,7 @@ function DownloadsShell({ session, onSignOut }) {
 
   const connected = !!feed.snap?.connected;
   // Arrivals sits in the shared ReelStash sidebar; its filters, categories and tags are the second column.
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
   const sidebar = <ConsoleSidebar session={session} current="downloads"
     meta={{ arrivals: counts.downloading ? <span className="console-nav-count" data-tone="accent" aria-label={`${counts.downloading} downloading`}>{counts.downloading} ↓</span> : null }} />;
   // The board's filter column: state, categories and tags, inside the page beside the list.
@@ -115,7 +117,7 @@ function DownloadsShell({ session, onSignOut }) {
 
   return <DownloadsContext.Provider value={{ ...feed, torrents, openCategory: category => setCategoryDialog({ category }) }}>
     <SpatikaThemeProvider theme={theme} syncDocument={false} className="rs-media-theme rs-downloads-app">
-      <AppShell sidebar={sidebar} topbar={<TopBar className="console-topbar rs-dl-topbar" title={<nav aria-label="Breadcrumb" className="console-topbar__crumbs">
+      <AppShell collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed} sidebar={sidebar} topbar={<TopBar className="console-topbar rs-dl-topbar" title={<nav aria-label="Breadcrumb" className="console-topbar__crumbs">
         {crumb ? <><Link to="/downloads" className="console-topbar__crumb">Arrivals</Link><span className="console-topbar__sep" aria-hidden="true">›</span><span className="console-topbar__page" aria-current="page">{crumb}</span></> : <span className="console-topbar__page" aria-current="page">Arrivals</span>}
         {feed.snap && !connected && <span className="booth-chip" data-tone="crit" title={feed.snap.error || ''}><AlertTriangle size={12} /> {feed.snap.configured ? 'qBittorrent unreachable' : 'Not set up'}</span>}
       </nav>} actions={<div className="console-topbar__actions">
