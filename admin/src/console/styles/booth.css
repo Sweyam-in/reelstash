@@ -288,7 +288,14 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 
 /* --- Dialogs, drawers, menus (rs .dlg/.drawer/.menu) -------------------- */
 .spk-scrim, [data-slot='dialog-overlay'], [data-slot='sheet-overlay'] { background: var(--scrim); backdrop-filter: none; }
-.spk-dialog, [data-slot='dialog-content'] { background: var(--surface); border: 0; border-radius: 10px; box-shadow: var(--shadow); padding: 0; gap: 0; color: var(--ink); }
+.spk-dialog { background: var(--surface); border: 0; border-radius: 10px; box-shadow: var(--shadow); color: var(--ink); }
+[data-slot='dialog-content'] { padding: 0; gap: 0; }
+/* Confirmations (alert dialogs) keep their own padding: they have no header/body slots. */
+[data-slot='alert-dialog-content'] { padding: 20px 22px 16px; gap: 14px; }
+[data-slot='alert-dialog-header'] { gap: 6px; }
+[data-slot='alert-dialog-title'] { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+[data-slot='alert-dialog-description'] { color: var(--ink-2); font-size: 13px; }
+[data-slot='alert-dialog-footer'] { gap: 8px; margin-top: 4px; }
 [data-slot='dialog-header'] { padding: 18px 22px 12px; gap: 4px; }
 [data-slot='dialog-title'] { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
 [data-slot='dialog-description'] { color: var(--ink-2); font-size: 13px; }
