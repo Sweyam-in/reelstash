@@ -7,13 +7,27 @@ import { artworkUrl, confirmReview, dismissMatchSuggestion, getMatchSuggestions,
 import { bestCandidate, laneItems, reasonFor } from '../lib/reviewLanes';
 import { useResource } from '../lib/useResource';
 import { mediaHref } from '../../appLinks';
-import { EmptyState, ErrorState, PageHeader, PageStack, Panel, ProgressBar, SkeletonRows, Status, TableToolbar, useConfirm } from '../components';
+import { EmptyState, ErrorState, PageHeader, PageStack, Panel, ProgressBar, SkeletonRows, Status, useConfirm } from '../components';
 import { formatNumber, plural } from '../lib/format';
 import { LibraryScopeSelect, useAdminLibrary } from '../lib/libraryScope';
 import { useNotify } from '../lib/notify';
 import { useUrlState } from '../lib/useUrlState';
 
-const LOAD = 500;
+// The server pages at most 200 suggestions per request; Review pages through up to LOAD of them.
+const PAGE = 200;
+const LOAD = 1000;
+
+export async function loadSuggestions(params) {
+  const first = await getMatchSuggestions({ limit: PAGE, offset: 0, ...params });
+  const items = [...(first.items || [])];
+  const total = first.total || items.length;
+  while (items.length < Math.min(total, LOAD)) {
+    const next = await getMatchSuggestions({ limit: PAGE, offset: items.length, ...params });
+    if (!next.items?.length) break;
+    items.push(...next.items);
+  }
+  return { items, total };
+}
 const scoreTone = score => (score >= 90 ? 'ok' : score >= 70 ? 'warn' : 'neutral');
 
 // Keys for working through the queue without the mouse: J/K move, 1–9 pick a candidate, X rejects them all.
@@ -323,9 +337,9 @@ export function ReviewPage() {
   const [busyId, setBusyId] = useState(null);
   const [undo, setUndo] = useState(null);
   const overview = useResource(() => getOverview(), []);
-  const guesses = useResource(() => getReviewQueue(libraryId ? { libraryId } : {}).then(r => (r.items || []).length), [libraryId]);
+  const guesses = useResource(() => getReviewQueue(libraryId ? { libraryId } : {}).then(r => r.total ?? (r.items || []).length), [libraryId]);
 
-  const load = () => getMatchSuggestions({ limit: LOAD, ...(libraryId ? { libraryId } : {}) })
+  const load = () => loadSuggestions(libraryId ? { libraryId } : {})
     .then(result => { setError(null); setItems(result.items || []); setTotal(result.total || 0); })
     .catch(err => { setError(err); setItems(current => current || []); });
   useEffect(() => { setItems(null); load(); }, [libraryId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -363,7 +377,7 @@ export function ReviewPage() {
   const later = item => setItems(list => [...list.filter(i => i.mediaItemId !== item.mediaItemId), item]);
   const acceptCounted = async (item, candidate) => { await accept(item, candidate); setDoneToday(bumpDone(1)); };
   const removeCounted = done => { removeAll(done); setDoneToday(bumpDone(done.length)); };
-  const left = items ? items.length + (guesses.data || 0) : null;
+  const left = items ? total + (guesses.data || 0) : null;
   const batchFiles = lanes.batches.reduce((n, b) => n + b.items.length, 0);
   const share = left != null && left + doneToday > 0 ? Math.round((doneToday / (left + doneToday)) * 100) : 0;
 
@@ -372,6 +386,7 @@ export function ReviewPage() {
       actions={<div className="booth-review-head">
         <span className="console-num" style={{ fontSize: 12.5 }}><b>{left == null ? '…' : `${formatNumber(left)} left`}</b> · {doneToday} done today</span>
         <div className="booth-bar" data-tone="ok" style={{ width: 140 }}><i style={{ width: `${share}%` }} /></div>
+        {admin.libraries.length > 1 && <LibraryScopeSelect />}
         {lane === 'look' && <div className="booth-seg" role="radiogroup" aria-label="View"><button type="button" role="radio" aria-checked={mode === 'focus'} className={mode === 'focus' ? 'on' : undefined} onClick={() => setMode('focus')}>Focus</button><button type="button" role="radio" aria-checked={mode === 'list'} className={mode === 'list' ? 'on' : undefined} onClick={() => setMode('list')}>List</button></div>}
       </div>} />
     <div className="console-lanes booth-lanes" role="group" aria-label="Review lanes">
@@ -380,7 +395,6 @@ export function ReviewPage() {
       <LaneCard id="look" active={lane === 'look'} tone="warn" title="Needs a look" count={items ? look.length + (guesses.data || 0) : null} detail="Close candidates, weak scores and filename guesses." action="Start" onSelect={() => setFilters({ lane: 'look' })} />
       <LaneCard id="cleanup" tone="neutral" title="Clean-up" count={overview.data?.duplicateGroups} detail="Duplicate groups. Renames and DVDs wait under Storage." action="Open clean-up" to="/admin/duplicates" />
     </div>
-    {admin.libraries.length > 1 && <TableToolbar><LibraryScopeSelect /></TableToolbar>}
     {total > (items?.length || 0) && <p className="console-muted console-small">Showing the first {formatNumber(items.length)} of {formatNumber(total)} suggestions.</p>}
     {error && !items?.length ? <Panel bodyless><ErrorState title="Couldn't load matches" error={error} onRetry={load} /></Panel>
       : !items ? <Panel bodyless><SkeletonRows rows={4} label="Loading matches" /></Panel>

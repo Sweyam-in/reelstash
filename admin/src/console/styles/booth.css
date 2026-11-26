@@ -102,7 +102,7 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 .console-sidebar.spk-sidebar, .spk-app-sidebar:has(.console-sidebar) {
   background: var(--side); color: var(--side-ink); border-right: 0;
 }
-.console-sidebar.spk-sidebar { width: 248px; gap: 14px; padding: 14px 10px; }
+.console-sidebar.spk-sidebar { width: 100%; box-sizing: border-box; gap: 14px; padding: 14px 10px; }
 .console-sidebar .spk-sidebar-header { padding: 0; }
 .console-sidebar .spk-sidebar-body { gap: 14px; padding: 0; }
 .console-brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 10px; border-bottom: 1px solid var(--side-2); color: inherit; text-decoration: none; }
@@ -222,7 +222,7 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 .console-metrics__item { padding: 14px 18px; border: 0; border-left: 1px solid var(--line-soft); border-radius: 0; background: transparent; box-shadow: none; min-width: 0; }
 .console-metrics__item:first-child { border-left: 0; }
 .console-metrics__item dt { font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); }
-.console-metrics__value { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--ink); }
+.console-metrics__value { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--ink); font-variant-numeric: proportional-nums; }
 .console-metrics__detail { color: var(--ink-3); font-size: 12px; }
 .console-metrics__item[data-tone='warn'] .console-metrics__value { color: var(--warn); }
 .console-metrics__item[data-tone='danger'] .console-metrics__value, .console-metrics__item[data-tone='crit'] .console-metrics__value { color: var(--crit); }
@@ -610,3 +610,81 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 .booth-insights { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 1100px) { .booth-insights { grid-template-columns: minmax(0, 1fr); } }
 .console-segmented-tabs--page > button { cursor: pointer; font: inherit; }
+
+/* --- Shell fixes (checked on the deployed console) ----------------------- */
+/* The board's main column is flush: no inset card, border or radius around the page. */
+.console-shell.spk-app-shell[data-layout='inset'] .spk-app-main,
+.rs-media-theme .spk-app-shell[data-layout='inset'] .spk-app-main { margin: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.console-shell.spk-app-shell, .rs-media-theme .spk-app-shell { background: var(--ground); }
+.console-sidebar *, .console-sidebar { box-sizing: border-box; }
+.console-sidebar .spk-nav-item-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console-sidebar .spk-nav-item-meta { flex: none; }
+
+/* Collapsed rail: icons only, centred, counts as a dot, brand as the mark alone. */
+.spk-app-shell[data-collapsed='true'] .console-sidebar.spk-sidebar { padding: 14px 8px; align-items: center; }
+.spk-app-shell[data-collapsed='true'] .console-sidebar .spk-nav-item { width: 40px; min-height: 38px; padding: 0; justify-content: center; gap: 0; position: relative; }
+.spk-app-shell[data-collapsed='true'] .console-sidebar .spk-nav-item-label { display: none; }
+.spk-app-shell[data-collapsed='true'] .console-sidebar .spk-nav-item-meta { position: absolute; top: 5px; right: 5px; margin: 0; }
+.spk-app-shell[data-collapsed='true'] .console-sidebar .console-nav-count { display: block; width: 8px; height: 8px; min-width: 0; padding: 0; border-radius: 50%; font-size: 0; line-height: 0; color: transparent; overflow: hidden; }
+.spk-app-shell[data-collapsed='true'] .console-sidebar .console-nav-count:not([data-tone]) { display: none; }
+.spk-app-shell[data-collapsed='true'] .console-brand { padding: 0 0 10px; justify-content: center; border-bottom: 1px solid var(--side-2); width: 40px; }
+.spk-app-shell[data-collapsed='true'] .console-brand > span { display: none; }
+.spk-app-shell[data-collapsed='true'] .console-sidebar__foot a, .spk-app-shell[data-collapsed='true'] .console-side-health { justify-content: center; padding: 8px 0; width: 40px; }
+.spk-app-shell[data-collapsed='true'] .console-sidebar__foot :is(a, .console-side-health) > span:not(.console-side-kbd) { display: none; }
+.spk-app-shell[data-collapsed='true'] .console-side-health[data-quiet] { display: none; }
+.spk-app-shell[data-collapsed='true'] .console-sidebar [data-slot='nav-section'] { align-items: center; }
+
+/* Schibsted's tabular figures give punctuation a full digit width ("2 , 067"); keep tabular digits
+   only where columns line up, and proportional figures in running text. */
+.console-num, .num, .booth-dl dd, .console-metrics__detail, .console-row__meta { font-variant-numeric: proportional-nums; }
+.spk-table td.console-num-cell, .booth-trow__meta, .booth-lanes .console-lane__count, .booth-stage b { font-variant-numeric: tabular-nums; }
+
+/* --- Title editor, as on the board (MediaEditor / docked in V-Library) ---- */
+.rs-pm.rs-ed-dialog { width: min(1180px, 96vw); max-width: min(1180px, 96vw); height: min(820px, 92dvh); display: flex; flex-direction: column; padding: 0; gap: 0; overflow: hidden; border-radius: 12px; grid-template-columns: none; }
+.rs-ed-dialog > [data-slot='dialog-close'] { display: none; }
+.rs-ed-head { display: flex; gap: 16px; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--line); flex: none; min-width: 0; }
+.rs-pm--docked > header.rs-ed-head { padding: 14px 18px; gap: 10px; border-bottom-color: var(--line-soft); }
+.rs-ed-poster { width: 48px; height: 72px; border-radius: 5px; object-fit: cover; flex: none; background: linear-gradient(160deg, #3D4660, #151A2A); }
+.rs-pm--docked .rs-ed-poster { width: 40px; height: 60px; }
+.rs-ed-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rs-ed-title__line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.rs-ed-name { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rs-pm--docked .rs-ed-name { font-size: 16px; font-weight: 650; }
+.rs-ed-path { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-ed-wrap { flex: 1; min-height: 0; display: flex; overflow: hidden; padding: 0 !important; }
+.rs-ed-loading { padding: 20px 24px; }
+.rs-ed { display: flex; flex: 1; min-height: 0; min-width: 0; width: 100%; }
+.rs-ed-rail { flex: 0 0 232px; display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; background: var(--ground); border-right: 1px solid var(--line); overflow-y: auto; }
+.rs-ed-rail [role='tablist'] { display: flex; flex-direction: column; align-items: stretch; gap: 2px; height: auto; padding: 0; background: transparent; border: 0; box-shadow: none; }
+.rs-ed-rail [role='tab'] { display: flex; align-items: center; gap: 9px; justify-content: flex-start; min-height: 34px; height: auto; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); font: inherit; font-size: 13.5px; font-weight: 500; box-shadow: none; text-align: left; width: 100%; }
+.rs-ed-rail [role='tab']:hover { background: var(--sunken); color: var(--ink); }
+.rs-ed-rail [role='tab'][data-state='active'] { background: var(--surface); color: var(--ink); font-weight: 650; box-shadow: inset 0 0 0 1px var(--line); }
+.rs-ed-rail [role='tab']::after { display: none; }
+.rs-ed-dot { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--signal); flex: none; }
+.rs-ed-ct { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
+.rs-ed-rail__note { margin: auto 0 0; padding: 10px; font-size: 12px; color: var(--ink-3); }
+.rs-ed-body.rs-pm-panel { flex: 1; min-width: 0; min-height: 0; max-height: none; overflow-y: auto; padding: 20px 24px; }
+.rs-ed-save.booth-savebar { flex: none; position: static; border-radius: 0; padding: 12px 24px; display: flex; }
+/* Docked: short tabs across the top, underlined (rs .htab) */
+.rs-ed--docked { flex-direction: column; }
+.rs-ed--docked .rs-ed-rail { flex: none; padding: 0 10px; background: transparent; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+.rs-ed--docked .rs-ed-rail [role='tablist'] { flex-direction: row; gap: 0; flex-wrap: nowrap; }
+.rs-ed--docked .rs-ed-rail [role='tab'] { width: auto; min-height: 0; padding: 8px 10px; border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; font-size: 13px; background: transparent !important; box-shadow: none !important; }
+.rs-ed--docked .rs-ed-rail [role='tab'][data-state='active'] { border-bottom-color: var(--brand); font-weight: 650; }
+.rs-ed--docked .rs-ed-dot { margin-left: 4px; }
+.rs-ed--docked .rs-ed-ct { margin-left: 4px; }
+.rs-ed--docked .rs-ed-body.rs-pm-panel { padding: 16px 18px; }
+.rs-pm--docked .rs-ed-save.booth-savebar { padding: 12px 18px; }
+/* Fields inside the editor, as rs .field */
+.rs-ed-body label, .rs-ed-body .spk-label, .rs-ed-body [data-slot='label'] { font-weight: 600; font-size: 12.5px; color: var(--ink); }
+.rs-ed-body .rs-pm-form { max-width: 720px; gap: 16px; }
+
+/* Tabular figures off everywhere: with Schibsted they widen "." and "," to a digit's width. */
+:is(.console-page, .rs-media-theme, .spk-dialog, [data-slot='dropdown-menu-content']),
+:is(.console-page, .rs-media-theme, .spk-dialog, [data-slot='dropdown-menu-content']) * { font-variant-numeric: proportional-nums !important; font-feature-settings: normal !important; }
+/* Filter rows: selects size to their text, so the row fits on one line where it can. */
+.console-table-toolbar .console-select, .console-table-toolbar select { width: auto; max-width: 170px; flex: 0 1 auto; }
+.console-table-toolbar .console-table-toolbar__search, .console-table-toolbar .console-search { flex: 1 1 220px; min-width: 180px; }
+.rs-ed-head > .rs-ed-poster { flex: none !important; display: block; overflow: hidden; }
+.rs-ed-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rs-pm--docked > header.rs-ed-head > .rs-ed-title { flex: 1; }
