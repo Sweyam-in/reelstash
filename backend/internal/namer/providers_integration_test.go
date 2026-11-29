@@ -389,3 +389,59 @@ func TestCastResolvesByLinkAcrossProviders(t *testing.T) {
 		t.Errorf("performer should be on both titles, got %d", titles)
 	}
 }
+
+// A duplicate performer whose exact match is already linked to another local
+// performer is left for a manual choice; the sync job itself must not fail.
+func TestPerformerSyncSkipsLinkConflicts(t *testing.T) {
+	suffix := uuid.NewString()[:8]
+	first, second := "Jane "+suffix, suffix+", Jane"
+	hit := provider.PerformerResult{Ref: provider.Ref{Provider: "x-alpha", ExternalID: "pd-" + suffix}, Name: first}
+	a := &stubProvider{id: "x-alpha", performers: map[string]provider.PerformerResult{first: hit, second: hit}}
+	e, pool := integrationEngine(t, a)
+	resetAutoMatch(t, pool)
+	ctx := context.Background()
+	var firstID, secondID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO performer (name) VALUES ($1) RETURNING id`, first).Scan(&firstID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO performer (name) VALUES ($1) RETURNING id`, second).Scan(&secondID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.SyncPerformers(ctx, 0, false); err != nil {
+		t.Fatalf("sync failed on a duplicate: %v", err)
+	}
+	if linkCount(t, pool, "performer", firstID)+linkCount(t, pool, "performer", secondID) != 1 {
+		t.Fatal("exactly one of the duplicates should hold the link")
+	}
+	var statuses []string
+	rows, _ := pool.Query(ctx, `SELECT match_status FROM performer WHERE id = ANY($1) ORDER BY match_status`, []int64{firstID, secondID})
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		statuses = append(statuses, s)
+	}
+	rows.Close()
+	if strings.Join(statuses, ",") != "ambiguous,matched" {
+		t.Errorf("statuses = %v, want ambiguous + matched", statuses)
+	}
+}
+
+// A performer deleted after the sync queued it reads as gone, not a job failure.
+func TestDeletedPerformerIsGone(t *testing.T) {
+	e, pool := integrationEngine(t, &stubProvider{id: "x-alpha"})
+	ctx := context.Background()
+	var id int64
+	if err := pool.QueryRow(ctx, `INSERT INTO performer (name) VALUES ($1) RETURNING id`, "Gone "+uuid.NewString()[:8]).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM performer WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.markPerformerNoMatch(ctx, id); !isGone(err) {
+		t.Errorf("markPerformerNoMatch: got %v, want gone", err)
+	}
+	_, err := e.applyPerformer(ctx, id, provider.PerformerResult{Ref: provider.Ref{Provider: "x-alpha", ExternalID: "z"}})
+	if !isGone(err) {
+		t.Errorf("applyPerformer: got %v, want gone", err)
+	}
+}

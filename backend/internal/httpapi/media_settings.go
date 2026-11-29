@@ -112,6 +112,19 @@ func (a *API) applyMediaMatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "this title has no available file to match")
 		return
 	}
+	if req.Merge {
+		// Merging only makes sense when adding a second provider. Picking another
+		// record from a provider already linked (or with nothing linked) is a
+		// re-match, so the chosen record's details must replace the old ones.
+		var otherProviders int
+		var sameProvider int
+		_ = a.DB.QueryRow(r.Context(), `
+			SELECT COALESCE(SUM(CASE WHEN provider <> $2 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN provider = $2 THEN 1 ELSE 0 END), 0)
+			FROM match_link WHERE kind = 'media' AND entity_id = $1`, id, req.Provider).Scan(&otherProviders, &sameProvider)
+		if sameProvider > 0 || otherProviders == 0 {
+			req.Merge = false
+		}
+	}
 	applied, err := a.Namer.ApplyReplacing(r.Context(), fileID, req.Provider, req.ExternalID, req.Merge)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())

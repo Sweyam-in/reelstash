@@ -11,7 +11,7 @@ import {
 } from '../api';
 import { titleCount } from './EditorHeading';
 import { EditorFrame } from './EditorFrame';
-import { ChipEditor, SaveRow, useCloseGuard, useDetailsDraft } from './editorParts';
+import { ChipEditor, ConfirmDialog, SaveRow, useCloseGuard, useDetailsDraft } from './editorParts';
 import { PerformerMatch } from './PerformerMatch';
 
 function Avatar({ member }) {
@@ -71,13 +71,10 @@ export function DuplicatePairRow({ pair, currentId, onDone, onDismiss }) {
   return <div className="rs-pm-pair">
     <p className="rs-pm-reason">{pair.reason}</p>
     <div className="rs-pm-pair-grid">{side('a')}<Combine size={18} aria-hidden="true" />{side('b')}</div>
-    {keep && <div className="rs-pm-confirm">
-      <p>Merge <strong>{removed.name}</strong> into <strong>{survivor.name}</strong>? Its titles move over, {removed.name} becomes an alias, and the NFO files of those titles are rewritten. This can’t be undone.</p>
-      <div>
-        <Button size="sm" disabled={busy} onClick={confirm}>{busy ? 'Merging…' : 'Merge performers'}</Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => setKeep(null)}>Cancel</Button>
-      </div>
-    </div>}
+    <ConfirmDialog open={!!keep} onCancel={() => setKeep(null)} busy={busy} onConfirm={confirm}
+      title={keep ? `Merge ${removed.name} into ${survivor.name}?` : ''}
+      description={keep ? `Their titles move over, ${removed.name} becomes an alias, and the NFO files of those titles are rewritten. This can’t be undone.` : ''}
+      confirmLabel="Merge performers" busyLabel="Merging…" />
     {!keep && onDismiss && <button type="button" className="rs-pm-link" onClick={() => onDismiss(pair)}>Not the same person</button>}
   </div>;
 }

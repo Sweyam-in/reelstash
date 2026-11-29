@@ -10,7 +10,7 @@ import {
 } from '../api';
 import { titleCount } from './EditorHeading';
 import { EditorFrame } from './EditorFrame';
-import { SaveRow, useCloseGuard, useDetailsDraft } from './editorParts';
+import { ConfirmDialog, SaveRow, useCloseGuard, useDetailsDraft } from './editorParts';
 import { PerformerMatch } from './PerformerMatch';
 import { TitleThumb } from './PerformerSettings';
 
@@ -242,13 +242,10 @@ function MergePair({ studio, other, reason, onMerged, onCancel }) {
   return <div className="rs-pm-pair">
     {reason && <p className="rs-pm-reason">{reason}</p>}
     <div className="rs-pm-pair-grid">{side('self', self)}<Combine size={18} aria-hidden="true" />{side('other', other)}</div>
-    {keep && <div className="rs-pm-confirm">
-      <p>Merge <strong>{removed.name}</strong> into <strong>{survivor.name}</strong>? Its videos, series and provider matches move over, {removed.name} becomes an alias, and the NFO files of those videos are rewritten. This can’t be undone.</p>
-      <div>
-        <Button size="sm" disabled={busy} onClick={confirm}>{busy ? 'Merging…' : 'Merge studios'}</Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => setKeep(null)}>Cancel</Button>
-      </div>
-    </div>}
+    <ConfirmDialog open={!!keep} onCancel={() => setKeep(null)} busy={busy} onConfirm={confirm}
+      title={keep ? `Merge ${removed.name} into ${survivor.name}?` : ''}
+      description={keep ? `Its videos, series and provider matches move over, ${removed.name} becomes an alias, and the NFO files of those videos are rewritten. This can’t be undone.` : ''}
+      confirmLabel="Merge studios" busyLabel="Merging…" />
     {!keep && onCancel && <button type="button" className="rs-pm-link" onClick={onCancel}>Choose another studio</button>}
   </div>;
 }

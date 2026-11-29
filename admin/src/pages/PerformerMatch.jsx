@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useToast } from '@spatika/react';
 import { Unlink } from 'lucide-react';
+import { ConfirmDialog } from './editorParts';
 import { getPerformerMatchJob, getProviders, matchPerformerProvider, performerImageUrl, searchPerformerProviders } from '../api';
 
 const STATUS = {
@@ -150,26 +151,25 @@ export function PerformerMatch({ performer, kind = 'performer', onUpdated, image
     <div>
       <p className="rs-eyebrow">METADATA PROVIDERS</p>
       <p className="rs-performer-status">{STATUS[performer.matchStatus] || STATUS.unmatched}</p>
-      {canRemove && removing === null && (matched && links.length
+      {canRemove && (matched && links.length
         ? <ul className="rs-match-links">{links.map(link => <li key={link.provider}>
             <span>Linked to <strong>{providerName(link.provider)}</strong></span>
             <button type="button" className="rs-button rs-button-danger" onClick={() => startRemoving(link.provider)}><Unlink size={15} /> Unlink {providerName(link.provider)}</button>
           </li>)}</ul>
         : <button type="button" className="rs-button rs-button-danger" onClick={() => startRemoving('')}><Unlink size={15} /> {matched ? 'Unlink match' : 'Dismiss and stop matching'}</button>)}
       {flagged && <button type="button" className="rs-button rs-button-danger" disabled={busy} onClick={() => unmatch({ markWrong: false })}>Clear the wrong-match flag</button>}
-      {removing !== null && <div className="rs-pm-confirm">
-        <p>{!matched
+      <ConfirmDialog open={removing !== null} onCancel={() => setRemoving(null)} busy={busy} tone="danger"
+        onConfirm={() => unmatch({ markWrong, removePhoto: isLast && removePhoto, provider: removing || undefined })}
+        title={!matched ? 'Dismiss the suggestions?' : removing ? `Unlink ${providerName(removing)}?` : 'Remove the match?'}
+        description={!matched
           ? 'Discard the provider suggestions for this record.'
           : isLast
             ? 'Remove the match, its details, and the aliases that came with it.'
-            : `Only the ${providerName(removing)} link, and the aliases only it supplied, are removed. Details from the other providers stay.`}</p>
+            : `Only the ${providerName(removing)} link, and the aliases only it supplied, are removed. Details from the other providers stay.`}
+        confirmLabel={!matched ? 'Dismiss' : removing ? `Unlink ${providerName(removing)}` : 'Remove match'} busyLabel="Removing…">
         {allowMarkWrong && <label className="rs-pm-check"><input type="checkbox" checked={markWrong} onChange={e => setMarkWrong(e.target.checked)} /> Mark as a wrong match, so automatic jobs never match it again</label>}
         {isLast && !!performer[imageField] && <label className="rs-pm-check"><input type="checkbox" checked={removePhoto} onChange={e => setRemovePhoto(e.target.checked)} /> Also remove the {hidePhoto ? 'image' : 'photo'}</label>}
-        <div>
-          <button type="button" className="rs-button rs-button-primary" disabled={busy} onClick={() => unmatch({ markWrong, removePhoto: isLast && removePhoto, provider: removing || undefined })}>{busy ? 'Removing…' : removing ? `Unlink ${providerName(removing)}` : 'Remove match'}</button>
-          <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setRemoving(null)}>Cancel</button>
-        </div>
-      </div>}
+      </ConfirmDialog>
       {(metadata.bio || metadata.description) && <p className="rs-performer-bio">{metadata.bio || metadata.description}</p>}
       {!!facts.length && <p className="rs-performer-facts">{facts.join(' · ')}</p>}
       {!!metadata.aliases?.length && <p className="rs-performer-facts">Also known as {metadata.aliases.join(', ')}</p>}

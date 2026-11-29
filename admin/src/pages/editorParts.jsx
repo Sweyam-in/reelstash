@@ -72,6 +72,23 @@ export function useCloseGuard(dirty, onOpenChange, onDiscard) {
   return [requestOpenChange, prompt];
 }
 
+/** A confirmation shown as a modal: what will happen, any options (checkboxes), then Cancel and the action. */
+export function ConfirmDialog({ open, onCancel, title, description, children, confirmLabel, busyLabel, busy, tone, onConfirm }) {
+  return <AlertDialog open={open} onOpenChange={next => { if (!next && !busy) onCancel(); }}>
+    <AlertDialogContent className="console-dialog">
+      <AlertDialogHeader>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
+      </AlertDialogHeader>
+      {children && <div className="rs-confirm-options">{children}</div>}
+      <AlertDialogFooter>
+        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Cancel</Button>
+        <Button type="button" variant={tone === 'danger' ? 'destructive' : 'default'} disabled={busy} onClick={onConfirm}>{busy ? busyLabel || confirmLabel : confirmLabel}</Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
+
 /** Save and Discard for a Details form; both wake up once something changed. */
 export function SaveRow({ dirty, busy, invalid, onDiscard, children }) {
   return <div className="rs-pm-save">

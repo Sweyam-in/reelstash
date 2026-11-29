@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
 # reelstash-admin: ReelStash Admin, Files and Downloads (image reelstash-admin).
 # Built with Node, served by an nginx that runs as an unprivileged user (uid 101).
-FROM docker.io/library/node:24-alpine3.24 AS builder
+FROM docker.io/library/node:26-alpine3.24 AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM docker.io/nginxinc/nginx-unprivileged:1.29-alpine-slim
+FROM docker.io/nginxinc/nginx-unprivileged:1.31-alpine-slim
 # The base image can lag behind Alpine's security fixes (OpenSSL, zlib, musl):
 # apply them, then drop back to the unprivileged nginx user.
 USER root

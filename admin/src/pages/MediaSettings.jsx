@@ -9,7 +9,8 @@ import {
   artworkUrl, deleteMediaItem, deleteMediaPoster, deleteMediaBackdrop, mediaFrameUrl, requestPreview, setPosterFromFrame, setBackdropFromFrame, uploadMediaPoster, uploadMediaBackdrop, getCategories, getMediaItem, getMediaMatchState, getMediaLinkedRecords, getProviders, linkMediaProvider, getPerformers, getSeries, getStudios, performerImageUrl, setMediaReel, setMediaSeries, studioImageUrl, matchMediaProvider, searchMediaProviders, unmatchMediaProvider, updateMediaMetadata,
 } from '../api';
 import { mediaHref } from '../appLinks';
-import { ChipEditor } from './editorParts';
+import { useConfirm } from '../console/components/Confirm';
+import { ChipEditor, ConfirmDialog } from './editorParts';
 import { SearchCombobox, Thumb } from '../components/SearchCombobox';
 import { VideosTab as SeriesVideos } from './SeriesSettings';
 import MediaTracksTab from './MediaTracksTab';
@@ -146,7 +147,9 @@ function MatchTab({ item, onMatched }) {
   const alreadyLinked = links.length > 0;
 
   const [pending, setPending] = useState(null); // candidate awaiting confirmation
-  const keeping = alreadyLinked && merge;
+  // Merging only applies when adding a different provider; another record from a linked provider replaces.
+  const mergesWith = candidate => !!candidate && alreadyLinked && merge && !links.some(l => l.provider === candidate.provider);
+  const keeping = mergesWith(pending);
 
   async function apply() {
     const candidate = pending;
@@ -200,7 +203,7 @@ function MatchTab({ item, onMatched }) {
           {!!candidate.performers?.length && <small>{candidate.performers.slice(0, 5).join(', ')}</small>}
         </span>
         <span className="rs-match-actions">
-          <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setPending(candidate)}>{alreadyLinked && merge ? 'Add details' : 'Use this match'}</button>
+          <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setPending(candidate)}>{mergesWith(candidate) ? 'Add details' : 'Use this match'}</button>
           {matched && !links.some(l => l.provider === candidate.provider) && <button type="button" className="rs-button rs-button-outline" disabled={busy} title="Link this record without changing the file or the title’s details" onClick={() => linkOnly(candidate)}>Link only</button>}
         </span>
       </div>;
@@ -226,7 +229,7 @@ function MatchTab({ item, onMatched }) {
       {results.map(renderCandidate)}
     </div>}
     {state?.status === 'rejected' && <p className="rs-pm-muted">Marked as a wrong match. Automatic matching skips this title.</p>}
-    {matched && removing === null && (links.length
+    {matched && (links.length
       ? <ul className="rs-match-links">{links.map(link => {
         const rec = records[`${link.provider}:${link.externalId}`];
         return <li key={link.provider} className={rec?.title ? 'rs-match-linked' : undefined}>
@@ -245,19 +248,18 @@ function MatchTab({ item, onMatched }) {
           <span><>Matched from its <strong>NFO file</strong>, not linked to any provider. Search below and choose <strong>Link only</strong> to link it without changing anything.</></span>
           <button type="button" className="rs-button rs-button-danger" onClick={() => { setMarkWrong(true); setRemoving(''); }}><Unlink size={15} /> Remove match</button>
         </li></ul>)}
-    {state?.status === 'rejected' && removing === null && <button type="button" className="rs-button rs-button-danger" onClick={() => setRemoving('')}><Unlink size={15} /> Clear the wrong-match flag</button>}
-    {removing !== null && <div className="rs-pm-confirm">
-      <p>{!matched
+    {state?.status === 'rejected' && <button type="button" className="rs-button rs-button-danger" onClick={() => setRemoving('')}><Unlink size={15} /> Clear the wrong-match flag</button>}
+    <ConfirmDialog open={removing !== null} onCancel={() => setRemoving(null)} busy={busy} onConfirm={matched ? () => unmatch(removing) : clearFlag}
+      tone={matched ? 'danger' : undefined}
+      title={!matched ? 'Clear the wrong-match flag?' : removing ? `Unlink ${providerName(removing)}?` : 'Remove the match?'}
+      description={!matched
         ? 'The title stays as it is. Automatic matching may pick it up again.'
         : isLast
           ? 'This clears the matched title, studio, description, date, performers, categories and poster, and puts the title back to its file name. The file keeps its current name, and its NFO is set aside (not deleted).'
-          : `Only the ${providerName(removing)} link is removed. The title keeps its current details because it is still linked to another provider.`}</p>
+          : `Only the ${providerName(removing)} link is removed. The title keeps its current details because it is still linked to another provider.`}
+      confirmLabel={matched ? (removing ? `Unlink ${providerName(removing)}` : 'Remove match') : 'Clear flag'} busyLabel="Removing…">
       {matched && <label className="rs-pm-check"><input type="checkbox" checked={markWrong} onChange={e => setMarkWrong(e.target.checked)} /> Mark as a wrong match, so automatic jobs never match this record again</label>}
-      <div>
-        <button type="button" className="rs-button rs-button-primary" disabled={busy} onClick={matched ? () => unmatch(removing) : clearFlag}>{busy ? 'Removing…' : matched ? (removing ? `Unlink ${providerName(removing)}` : 'Remove match') : 'Clear flag'}</button>
-        <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setRemoving(null)}>Cancel</button>
-      </div>
-    </div>}
+    </ConfirmDialog>
     {alreadyLinked && <label className="rs-pm-check"><input type="checkbox" checked={merge} onChange={e => setMerge(e.target.checked)} /> Keep this title’s current details and only fill in what is missing</label>}
     <AlertDialog open={!!pending} onOpenChange={next => { if (!next) setPending(null); }}>
       <AlertDialogContent>
@@ -452,10 +454,20 @@ function FileTab({ item, canDelete, onDeleted }) {
 
 function DeleteTab({ item, onDeleted }) {
   const { toast } = useToast();
-  const [confirming, setConfirming] = useState(false);
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
+  const fileWord = item.files?.length > 1 ? 'files' : 'file';
 
   async function remove() {
+    const ok = await confirm({
+      title: `Delete “${item.title}”?`,
+      consequence: `Its video ${fileWord} and NFO are deleted from disk and the title is removed from the library.`,
+      affects: item.files?.length > 1 ? `${item.files.length} files` : item.files?.[0]?.relativePath || item.title,
+      reversible: false,
+      confirmLabel: 'Delete permanently',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteMediaItem(item.id);
@@ -468,16 +480,8 @@ function DeleteTab({ item, onDeleted }) {
   }
 
   return <div className="rs-pm-merge">
-    <p className="rs-pm-muted">Permanently deletes this title’s video file{item.files?.length > 1 ? 's' : ''} and NFO from disk and removes it from the library. This can’t be undone.</p>
-    {!confirming
-      ? <button type="button" className="rs-button rs-button-danger" onClick={() => setConfirming(true)}><Trash2 size={15} /> Delete video</button>
-      : <div className="rs-pm-confirm">
-        <p>Delete “{item.title}” for good? Its files are removed from disk.</p>
-        <div>
-          <button type="button" className="rs-button rs-button-danger" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : 'Yes, delete permanently'}</button>
-          <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
-        </div>
-      </div>}
+    <p className="rs-pm-muted">Permanently deletes this title’s video {fileWord} and NFO from disk and removes it from the library. This can’t be undone.</p>
+    <button type="button" className="rs-button rs-button-danger" disabled={busy} onClick={remove}><Trash2 size={15} /> {busy ? 'Deleting…' : 'Delete video'}</button>
   </div>;
 }
 

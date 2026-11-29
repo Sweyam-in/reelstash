@@ -803,9 +803,8 @@ body.neelam [data-slot="sheet-content"] .spk-sidebar-body .spk-nav-item[data-act
 .rs-pm-member.is-keep { border-color: var(--spk-accent-border); }
 .rs-pm-member strong, .rs-pm-member small { display: block; overflow-wrap: anywhere; }
 .rs-pm-member small { margin-top: .15rem; color: var(--spk-text-secondary); font-size: .78rem; }
-.rs-pm-confirm { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--spk-border); }
-.rs-pm-confirm p { margin: 0 0 .6rem; font-size: .875rem; line-height: 1.5; }
-.rs-pm-confirm > div { display: flex; gap: .5rem; }
+.rs-confirm-options { display: flex; flex-direction: column; gap: .6rem; }
+.rs-confirm-options .rs-pm-check { margin: 0; }
 .rs-pm-link { margin-top: .6rem; padding: 0; border: 0; background: none; color: var(--spk-text-secondary); font-size: .8rem; text-decoration: underline; cursor: pointer; }
 .rs-pm-found { display: grid; gap: .4rem; margin-top: .8rem; }
 /* Title settings: Audio & subtitles tab */
