@@ -94,6 +94,7 @@ func (e *Engine) SyncStudios(ctx context.Context, jobID int64) (SyncResult, erro
 		var candidates []provider.StudioResult
 		var firstErr error
 		failed := 0
+		gone := false
 		for _, p := range providers {
 			hits, err := p.SearchStudios(ctx, item.name)
 			if err != nil {
@@ -114,6 +115,16 @@ func (e *Engine) SyncStudios(ctx context.Context, jobID int64) (SyncResult, erro
 				continue
 			}
 			if _, err := e.applyStudio(ctx, item.id, *match); err != nil {
+				if isGone(err) {
+					gone = true
+					break
+				}
+				if isLinkConflict(err) {
+					// Another local studio (likely a duplicate) already holds this
+					// record: offer it for a manual choice instead of failing the job.
+					candidates = append(candidates, *match)
+					continue
+				}
 				return result, err
 			}
 			linked++
@@ -122,6 +133,8 @@ func (e *Engine) SyncStudios(ctx context.Context, jobID int64) (SyncResult, erro
 			}
 		}
 		switch {
+		case gone:
+			// Deleted or merged since the job started; nothing left to match.
 		case linked > 0:
 			result.Matched++
 		case len(candidates) > 0:
@@ -132,7 +145,7 @@ func (e *Engine) SyncStudios(ctx context.Context, jobID int64) (SyncResult, erro
 		case failed == len(providers) && firstErr != nil:
 			return result, firstErr
 		default:
-			if err := e.markStudioNoMatch(ctx, item.id); err != nil {
+			if err := e.markStudioNoMatch(ctx, item.id); err != nil && !isGone(err) {
 				return result, err
 			}
 			result.NoMatch++
@@ -244,7 +257,7 @@ func (e *Engine) applyStudio(ctx context.Context, studioID int64, remote provide
 		SELECT remote_metadata, (SELECT COUNT(*) FROM match_link WHERE kind = 'studio' AND entity_id = $1 AND provider <> $2)
 		FROM studio WHERE id = $1
 	`, studioID, remote.Ref.Provider).Scan(&oldRaw, &otherLinks); err != nil {
-		return "", fmt.Errorf("studio not found")
+		return "", notFound(err, "studio")
 	}
 	if otherLinks > 0 && len(oldRaw) > 0 {
 		var old storedStudioMetadata
@@ -379,7 +392,7 @@ func (e *Engine) markStudioNoMatch(ctx context.Context, studioID int64) error {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("studio not found")
+		return goneError{"studio"}
 	}
 	return nil
 }

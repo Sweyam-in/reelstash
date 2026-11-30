@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('../../api', () => ({ cancelJob: vi.fn(), getHousekeeping: vi.fn(), runHousekeeping: vi.fn(), updateHousekeepingSettings: vi.fn() }));
+vi.mock('../../api', () => ({ cancelJob: vi.fn(), getHousekeeping: vi.fn(), getTrash: vi.fn(() => Promise.resolve({ items: [] })), restoreTrash: vi.fn(), runHousekeeping: vi.fn(), updateHousekeepingSettings: vi.fn() }));
 vi.mock('../../events', () => ({ useEventsConnected: () => false, useServerEvent: () => {} }));
 import { getHousekeeping, runHousekeeping, updateHousekeepingSettings } from '../../api';
 import { renderConsole } from '../testing';

@@ -20,7 +20,7 @@ test('torrentState maps qBittorrent states to labels, tones and groups', () => {
 });
 
 test('filterCounts counts every sidebar filter', () => {
-  assert.deepEqual(filterCounts(torrents), { all: 4, downloading: 1, seeding: 1, completed: 2, stopped: 1, active: 2, stalled: 1, errored: 1 });
+  assert.deepEqual(filterCounts(torrents), { all: 4, progress: 2, downloading: 1, seeding: 1, completed: 2, stopped: 1, active: 2, stalled: 1, errored: 1 });
 });
 
 test('visibleTorrents combines filter, category, tag and search', () => {
@@ -139,4 +139,22 @@ test('folder helpers', () => {
 test('totals adds sizes and speeds', () => {
   assert.deepEqual(totals(torrents), { size: 65, down: 2048, up: 512 });
   assert.deepEqual(totals([{ size: '10', dlspeed: '5', upspeed: '1' }]), { size: 10, down: 5, up: 1 });
+});
+
+test('torrentStages follows a torrent into the library', async () => {
+  const { torrentStages } = await import('./downloadsModel.js');
+  const states = t => torrentStages(t).map(s => s.state);
+  assert.deepEqual(states({ progress: 0.4, state: 'downloading' }), ['active', 'waiting', 'waiting']);
+  assert.deepEqual(states({ progress: 1, state: 'uploading', move: { status: 'MOVING' } }), ['done', 'active', 'waiting']);
+  assert.deepEqual(states({ progress: 1, state: 'uploading', move: { status: 'MOVED' }, library: { name: 'Films' } }), ['done', 'done', 'done']);
+  assert.deepEqual(states({ progress: 1, state: 'uploading', library: { name: 'Films' } }), ['done', 'skipped', 'done']);
+  assert.deepEqual(states({ progress: 0.2, state: 'error' }), ['failed', 'waiting', 'waiting']);
+  assert.deepEqual(states({ progress: 1, state: 'uploading', move: { status: 'FAILED' } }), ['done', 'failed', 'waiting']);
+});
+
+test('torrentPipe reads like the board', async () => {
+  const { torrentPipe } = await import('./downloadsModel.js');
+  assert.deepEqual(torrentPipe({ progress: 0.72, state: 'downloading', category: 'movies' }), { segments: ['l', '', '', ''], text: 'Downloading 72% · then movies', tone: 'live' });
+  assert.equal(torrentPipe({ progress: 1, state: 'uploading', move: { status: 'MOVED' }, library: { name: 'Films' } }).text, 'In Films');
+  assert.equal(torrentPipe({ progress: 1, state: 'uploading', move: { status: 'FAILED', message: 'disk full' } }).tone, 'crit');
 });

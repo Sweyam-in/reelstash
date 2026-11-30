@@ -37,13 +37,13 @@ describe('ConsoleLayout', () => {
   it('shares one navigation model: sidebar groups, active page and the review count', async () => {
     shell();
     const nav = await screen.findByRole('navigation', { name: 'Console navigation' });
-    expect(nav).toHaveTextContent('Overview');
-    expect(nav).toHaveTextContent('Access & settings');
-    expect(await screen.findByLabelText('12 titles waiting')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Dashboard/ })).toHaveAttribute('aria-current', 'page');
+    expect(nav).toHaveTextContent('Insights');
+    expect(nav).toHaveTextContent('Manage');
+    expect(await screen.findByLabelText('12 items waiting')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('shows system status in the top bar, from the health check', async () => {
+  it('shows system status at the foot of the sidebar, from the health check', async () => {
     shell();
     expect(await screen.findByRole('link', { name: 'System status: 1 problem' })).toBeInTheDocument();
   });
@@ -52,7 +52,7 @@ describe('ConsoleLayout', () => {
     shell();
     await screen.findByRole('navigation', { name: 'Console navigation' });
     await userEvent.keyboard('gj');
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin/jobs'));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin/activity'));
     await userEvent.keyboard('gu');
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin/users'));
     await userEvent.keyboard('gh');
@@ -79,7 +79,7 @@ describe('ConsoleLayout', () => {
   it('keeps a non-admin inside the shell: no admin requests, no search, no health pill', async () => {
     shell({ id: 9, isAdmin: false, displayName: 'Viewer' }, true);
     expect(await screen.findByTestId('where')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Console navigation' })?.textContent || '').not.toMatch(/Dashboard/);
+    expect(screen.queryByRole('navigation', { name: 'Console navigation' })?.textContent || '').not.toMatch(/Insights|Review|Settings/);
     expect(screen.queryByRole('link', { name: /System status/ })).not.toBeInTheDocument();
     await userEvent.keyboard('gj');
     expect(screen.getByTestId('where')).toHaveTextContent('/admin');

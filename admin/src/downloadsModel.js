@@ -44,6 +44,8 @@ function asNumber(value) {
 /** Sidebar filters, in order. */
 export const FILTERS = [
   { id: 'all', label: 'All', test: () => true },
+  // On its way into a library: still downloading, or being moved there.
+  { id: 'progress', label: 'In progress', test: t => !isComplete(t) || t.move?.status === 'MOVING' },
   { id: 'downloading', label: 'Downloading', test: t => torrentState(t.state).group === 'downloading' },
   { id: 'seeding', label: 'Seeding', test: t => torrentState(t.state).group === 'seeding' },
   { id: 'completed', label: 'Completed', test: isComplete },
@@ -268,4 +270,42 @@ export function totals(torrents) {
     acc.up += asNumber(t.upspeed);
     return acc;
   }, { size: 0, down: 0, up: 0 });
+}
+
+/**
+ * Where a torrent is on its way into the library: download → move → in a library. Each stage is
+ * done, active, failed, skipped or waiting. A torrent saved straight into a library folder needs no
+ * move, so that stage is skipped rather than waiting forever.
+ */
+export function torrentStages(t) {
+  const errored = t.state === 'error' || t.state === 'missingFiles';
+  const complete = isComplete(t);
+  const download = errored ? 'failed' : complete ? 'done' : 'active';
+  let move = 'waiting';
+  const ms = t.move?.status;
+  if (ms === 'MOVING') move = 'active';
+  else if (ms === 'MOVED') move = 'done';
+  else if (ms === 'FAILED') move = 'failed';
+  else if (ms === 'SKIPPED' || ms === 'REMOVED' || (complete && t.library)) move = 'skipped';
+  const library = t.library ? (complete ? 'done' : 'waiting') : (complete && (move === 'done' || move === 'skipped') ? 'skipped' : 'waiting');
+  return [
+    { id: 'download', label: 'Download', state: download },
+    { id: 'move', label: 'Move', state: move, detail: t.move?.message },
+    { id: 'library', label: t.library ? `In ${t.library.name}` : 'In a library', state: library },
+  ];
+}
+
+/** The board's four-segment pipe: download · move · scan · match. Each is done, live, failed, warn or empty. */
+export function torrentPipe(t) {
+  const [download, move, library] = torrentStages(t);
+  const seg = state => ({ done: 'd', active: 'l', failed: 'x', skipped: 'd', waiting: '' }[state] ?? '');
+  const scan = library.state === 'done' ? 'd' : move.state === 'done' || move.state === 'skipped' ? (isComplete(t) && !t.library ? 'w' : 'l') : '';
+  const pct = Math.floor((t.progress || 0) * 100);
+  const text = download.state === 'failed' ? 'Download failed'
+    : download.state === 'active' ? `Downloading ${pct}%${t.category ? ` · then ${t.category}` : t.library ? '' : ' · no library'}`
+      : move.state === 'active' ? 'Moving into place'
+        : move.state === 'failed' ? `Move failed${t.move?.message ? `: ${t.move.message}` : ''}`
+          : t.library ? `In ${t.library.name}` : 'Downloaded · not in a library';
+  const tone = download.state === 'failed' || move.state === 'failed' ? 'crit' : download.state === 'active' || move.state === 'active' ? 'live' : t.library ? 'ok' : 'idle';
+  return { segments: [seg(download.state), seg(move.state), scan, ''], text, tone };
 }

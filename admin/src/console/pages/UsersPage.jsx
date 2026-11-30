@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Switch } from '@spatika/react';
 import { Plus, Users } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@spatika/react';
@@ -15,10 +15,12 @@ import { useResource } from '../lib/useResource';
 import { useUrlState } from '../lib/useUrlState';
 import { signInMethod, userStatus } from '../lib/users';
 import { AddUserDialog } from './users/UserDialogs';
+import { PeopleRoster } from './users/PeopleRoster';
+import { UserDetail } from './UserDetailPage';
 
 const PAGE_SIZE_DEFAULT = 25;
 
-function SignInMethods() {
+function SignInMethods({ strip = false }) {
   const settings = useResource(() => getAuthSettings(), []);
   const notify = useNotify();
   const confirm = useConfirm();
@@ -40,7 +42,14 @@ function SignInMethods() {
   }
 
   if (settings.error && !data) return <Panel bodyless><ErrorState title="Couldn't load sign-in methods" error={settings.error} onRetry={settings.reload} /></Panel>;
-  if (!data) return <Panel bodyless><SkeletonRows rows={2} /></Panel>;
+  if (!data) return <Panel bodyless><SkeletonRows rows={strip ? 1 : 2} /></Panel>;
+  if (strip) return <div className="console-panel booth-signin" role="group" aria-label="Sign-in methods">
+    <span className="booth-cap">Sign-in</span>
+    <span className="booth-signin__item"><Switch checked={data.nativeEnabled} disabled={busy} onCheckedChange={toggle} aria-label="Allow password sign-in" />Username and password</span>
+    {(data.plugins || []).map(p => <Status key={p.id} tone="ok">{p.name} plugin</Status>)}
+    {data.emergency && <Status tone="warn">Emergency password set in the environment</Status>}
+    <Link className="console-link console-small booth-signin__add" to="/admin/plugins">Add a sign-in plugin</Link>
+  </div>;
   return <SettingsGroup title="Sign-in methods" description="How people can sign in right now. Add more, such as single sign-on, under Plugins.">
     <SettingsRow label="Username and password" description="Accounts kept by ReelStash. Works without any other service.">
       <Switch checked={data.nativeEnabled} disabled={busy} onCheckedChange={toggle} aria-label="Allow password sign-in" />
@@ -50,10 +59,10 @@ function SignInMethods() {
   </SettingsGroup>;
 }
 
-export function UsersPage() {
+export function UsersPage({ selectedId }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [filters, setFilters] = useUrlState({ tab: 'users', q: '', role: '', status: '', method: '', sort: 'login', dir: 'desc', page: '0', size: String(PAGE_SIZE_DEFAULT) });
+  const [filters, setFilters] = useUrlState({ view: '', tab: 'users', q: '', role: '', status: '', method: '', sort: 'login', dir: 'desc', page: '0', size: String(PAGE_SIZE_DEFAULT) });
   const [search, setSearch] = useState(filters.q);
   const debounced = useDebouncedValue(search, 250);
   const [adding, setAdding] = useState(false);
@@ -81,9 +90,23 @@ export function UsersPage() {
     return granted.length === 0 ? 'No access' : granted.length === libraryList.length ? 'All libraries' : granted.length <= 2 ? granted.map(l => l.name).join(', ') : `${granted.length} libraries`;
   };
 
+  const firstId = paged[0]?.id;
+  const openId = selectedId || params.get('user') || (firstId != null ? String(firstId) : null);
+  if (filters.view !== 'table') {
+    return <PageStack>
+      <PageHeader title="People & access" subtitle="Who can sign in, how, and which libraries each person opens."
+        actions={<><Button variant="outline" asChild><Link to="/admin/users?view=table">Table view</Link></Button><Button onClick={() => setAdding(true)} leadingIcon={<Plus size={14} />}>Add a person</Button></>} />
+      <SignInMethods strip />
+      <div className="console-roster-layout">
+        <PeopleRoster currentId={openId} />
+        <div className="console-roster-layout__main">{openId ? <UserDetail key={openId} id={openId} /> : users.loading ? <Panel bodyless><SkeletonRows rows={4} /></Panel> : <Panel bodyless><EmptyState icon={Users} title="No people yet" message="Add a person to give them their own sign-in." /></Panel>}</div>
+      </div>
+      <AddUserDialog open={adding} onOpenChange={setAdding} onAdded={users.reload} />
+    </PageStack>;
+  }
   return <PageStack>
-    <PageHeader title="Users & access" subtitle="Everyone who can sign in to ReelStash, their role, and which libraries they can open."
-      actions={<Button onClick={() => setAdding(true)} leadingIcon={<Plus size={14} />}>Add user</Button>} />
+    <PageHeader title="People & access" subtitle="Everyone who can sign in to ReelStash, their role, and which libraries they can open."
+      actions={<><Button variant="outline" asChild><Link to="/admin/users">Back to people</Link></Button><Button onClick={() => setAdding(true)} leadingIcon={<Plus size={14} />}>Add a person</Button></>} />
     <MetricStrip label="User summary" loading={!counts} items={[
       { label: 'Users', value: formatNumber(counts?.total) },
       { label: 'Administrators', value: formatNumber(counts?.admins), detail: 'Can open every library' },

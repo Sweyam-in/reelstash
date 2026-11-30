@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Input, Switch } from '@spatika/react';
 import { ArrowUpCircle, Plus, Puzzle, ScrollText, Settings } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@spatika/react';
@@ -195,6 +195,8 @@ export function PluginsPage() {
   const [filters, setFilters] = useUrlState({ plugin: '' });
   const plugins = useResource(() => getPlugins(), []);
   const [adding, setAdding] = useState(false);
+  const [params, setParams] = useSearchParams();
+  useEffect(() => { if (params.get('new') === '1') { setAdding(true); setParams(p => { const n = new URLSearchParams(p); n.delete('new'); return n; }, { replace: true }); } }, [params, setParams]);
   const [busyId, setBusyId] = useState(null);
   const data = plugins.data;
   const items = data?.items || [];

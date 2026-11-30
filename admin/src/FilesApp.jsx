@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ArrowUp, Clapperboard, Download, FileText, Folder, HardDrive, House, Image, Plus, RefreshCw, Share2 } from 'lucide-react';
-import { AppShell, NavItem, NavSection, Sidebar, SpatikaThemeProvider, Toaster, TopBar } from '@spatika/react';
+import { AppShell, SpatikaThemeProvider, Toaster, TopBar } from '@spatika/react';
+import { ConsoleSidebar } from './console/shell/ConsoleSidebar';
+import { SignalsProvider } from './console/lib/signals';
+import { useSidebarCollapsed } from './console/lib/sidebarState';
+import { WorkspaceRail } from './components/WorkspaceRail';
+import { formatBytes } from './format';
 import { getFileLocations, listFiles } from './api';
 import FileBrowserPage, { FilesChromeContext, FilesPathBar, FilesSearch, useFilesChromeState } from './pages/FileBrowserPage';
 import { AppLockProvider } from './components/AppLock';
 import { NotificationsProvider } from './components/Notifications';
 import { AuthGate, HeaderActions, ScrollReset, useRecentMedia } from './shell';
-import { AppWorkspaceSwitcher, OPEN_LIBRARY, useOpenLink, useStoredTheme } from './workspaces';
+import { OPEN_LIBRARY, useOpenLink, useStoredTheme } from './workspaces';
 import FileTabs from './components/FileTabs';
 import { FileTransfersButton, useFileTransfers } from './components/FileTransfers';
 import { activateTab, activeTab, canGoBack, canGoForward, closeTab, goBack, goForward, isFilesUrl, loadTabs, openTab, saveTabs, syncActive } from './filesTabs';
@@ -97,24 +102,25 @@ function FilesShell({ session, onSignOut }) {
 
   useEffect(() => { filesChrome.setQuery(''); }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sidebar = <Sidebar
-    header={<AppWorkspaceSwitcher current="files" canAdmin={session.isAdmin} />}
-    footer={<NavItem label="Shared" icon={<Share2 size={18} />} disabled title="Sharing isn't available yet" />}
-  >
-    <NavSection>
-      <NavItem label="Root" icon={<House size={18} />} active={!activeLocationId} asChild><Link to="/files" /></NavItem>
-    </NavSection>
-    {!!quickFolders.length && <NavSection title="Data">
-      {quickFolders.map(folder => <NavItem key={folder.name} label={folder.name} icon={folderNavIcon(folder.name)} active={activeTopFolder === folder.name} asChild><Link to={`/files/${activeLocationId}/${encodeURIComponent(folder.name)}`} /></NavItem>)}
-    </NavSection>}
-    <NavSection title="Location" action={session.isAdmin ? <a className="rs-nav-plus" href="/admin/storage" aria-label="Manage storage locations"><Plus size={14} /></a> : null}>
-      {locations.map(item => <NavItem key={item.id} label={item.name} icon={<HardDrive size={18} />} active={String(item.id) === String(activeLocationId)} asChild><Link to={`/files/${item.id}`} /></NavItem>)}
-    </NavSection>
-  </Sidebar>;
+  // Files sits in the shared ReelStash sidebar; its own places are the second column.
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
+  const sidebar = <ConsoleSidebar session={session} current="files" />;
+  // The board's places column: locations with their free space, the open location's folders, and
+  // (for admins) jumps to the same place in Library and Storage.
+  const rail = <WorkspaceRail label="Files places" sections={[
+    { title: 'Locations', action: session.isAdmin ? <a className="rs-nav-plus" href="/admin/storage?new=1" aria-label="Add a storage location"><Plus size={14} /></a> : null,
+      items: [{ key: 'root', label: 'All locations', icon: <House size={16} />, to: '/files', active: !activeLocationId },
+        ...locations.map(item => ({ key: item.id, label: item.name, icon: <HardDrive size={16} />, to: `/files/${item.id}`, active: String(item.id) === String(activeLocationId), meta: item.availableCapacity ? `${formatBytes(item.availableCapacity)} free` : null }))] },
+    { title: activeLocation ? `On ${activeLocation.name}` : 'Folders', items: quickFolders.map(folder => ({ key: folder.name, label: folder.name, icon: folderNavIcon(folder.name), to: `/files/${activeLocationId}/${encodeURIComponent(folder.name)}`, active: activeTopFolder === folder.name })) },
+    ...(session.isAdmin && activeLocation ? [{ title: 'Jump to', items: [
+      { key: 'lib', label: 'This disk in Library ›', href: `/admin/videos?disk=${activeLocation.id}` },
+      { key: 'disk', label: `${activeLocation.name} disk ›`, href: `/admin/storage/${activeLocation.id}` },
+    ] }] : []),
+  ]} footer={<span className="ws-rail__item" aria-disabled="true" title="Sharing isn't available yet"><Share2 size={16} /><span className="ws-rail__label">Shared links</span></span>} />;
 
   return <FilesChromeContext.Provider value={filesChrome}>
     <SpatikaThemeProvider theme={filesTheme} syncDocument={false} className="rs-media-theme rs-files-app">
-      <AppShell sidebar={sidebar} topbar={<TopBar className="rs-files-topbar" title={<div className="rs-fm-nav">
+      <AppShell collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed} sidebar={sidebar} topbar={<TopBar className="console-topbar rs-files-topbar" title={<div className="rs-fm-nav">
         <button type="button" className="rs-fm-navbtn" aria-label="Back" title="Back (Alt+←)" disabled={!canGoBack(tabState)} onClick={() => stepHistory(goBack)}><ArrowLeft size={17} /></button>
         <button type="button" className="rs-fm-navbtn" aria-label="Forward" title="Forward (Alt+→)" disabled={!canGoForward(tabState)} onClick={() => stepHistory(goForward)}><ArrowRight size={17} /></button>
         <button type="button" className="rs-fm-navbtn" aria-label="Up one folder" title="Up (Alt+↑)" disabled={!pathParts.length} onClick={goUpFolder}><ArrowUp size={17} /></button>
@@ -128,13 +134,13 @@ function FilesShell({ session, onSignOut }) {
           session={session} onSignOut={onSignOut} openLink={openLink} hideNotifications
           accountItems={OPEN_LIBRARY}
         />
-      </>} />} density="compact" layout="inset"><div className="rs-media-surface">
+      </>} />} density="compact" layout="inset"><div className="rs-media-surface ws-layout">{rail}<div className="ws-layout__main">
         <FileTabs tabs={tabState.tabs} activeId={tabState.activeId} locations={locations} onActivate={switchTab} onClose={dropTab} onNew={() => newTab()} />
         <Routes>
         <Route path="/files" element={<FilesIndexRedirect locations={locations} locationsLoaded={locationsLoaded} />} />
         <Route path="/files/:locationId/*" element={<FileBrowserPage canAdmin={session.isAdmin} locations={locations} onOpenInTab={newTab} />} />
         <Route path="*" element={<Navigate to="/files" replace />} />
-      </Routes></div></AppShell>
+      </Routes></div></div></AppShell>
     </SpatikaThemeProvider>
   </FilesChromeContext.Provider>;
 }
@@ -142,7 +148,7 @@ function FilesShell({ session, onSignOut }) {
 export default function FilesApp() {
   return <SpatikaThemeProvider defaultTheme="mukta" storageKey="reelstash-theme"><Toaster position="top-right"><BrowserRouter><ScrollReset /><AppLockProvider>
     <AuthGate appName="ReelStash Files" logo={filesLogo}>{(session, signOut) =>
-      <NotificationsProvider enabled={!!session.isAdmin}><FilesShell session={session} onSignOut={signOut} /></NotificationsProvider>}
+      <NotificationsProvider enabled={!!session.isAdmin}>{session.isAdmin ? <SignalsProvider><FilesShell session={session} onSignOut={signOut} /></SignalsProvider> : <FilesShell session={session} onSignOut={signOut} />}</NotificationsProvider>}
     </AuthGate>
   </AppLockProvider></BrowserRouter></Toaster></SpatikaThemeProvider>;
 }

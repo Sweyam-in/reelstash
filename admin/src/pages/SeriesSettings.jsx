@@ -7,8 +7,10 @@ import { ArrowDown, ArrowUp, Check, ExternalLink, ImageUp, Search, Trash2, Unlin
 import {
   addSeriesMedia, artworkUrl, assignSeriesPart, deleteSeries, deleteSeriesBackdrop, deleteSeriesImage, seriesBackdropUrl, uploadSeriesBackdrop, uploadSeriesImage, setSeriesProviderImage, getMediaItems, getProviders, getSeriesItem, getSeriesParts,
   linkSeriesProvider, orderSeriesMedia, removeSeriesMedia, searchSeriesProviders, unlinkSeriesProvider, updateSeries,
+  seriesImageUrl,
 } from '../api';
-import { EditorHeading, titleCount } from './EditorHeading';
+import { titleCount } from './EditorHeading';
+import { EditorFrame } from './EditorFrame';
 import { SaveRow, useCloseGuard, useDetailsDraft } from './editorParts';
 import { SearchCombobox, Thumb } from '../components/SearchCombobox';
 import SeriesCover from '../components/SeriesCover';
@@ -405,7 +407,7 @@ function DetailsTab({ series, draft, onSaved, onDeleted }) {
     }
   }
 
-  return <form className="rs-pm-form" onSubmit={save}>
+  return <form id="editor-details-series" className="rs-pm-form" onSubmit={save}>
     <FormField label="Name" error={name.trim() ? undefined : 'Enter a name.'}><Input value={name} onChange={e => draft.set({ name: e.target.value })} /></FormField>
     <FormField label="Description" optional description="Shown on the series page in the library."><textarea className="rs-pm-textarea" rows={5} value={description} onChange={e => draft.set({ description: e.target.value })} /></FormField>
     <SaveRow dirty={draft.dirty} busy={busy} invalid={!name.trim()} onDiscard={draft.reset} />
@@ -451,29 +453,27 @@ export default function SeriesSettings({ seriesId, open, onOpenChange, onChanged
   const draft = useDetailsDraft(series, seriesFields);
   const [requestOpenChange, discardPrompt] = useCloseGuard(draft.dirty, onOpenChange, draft.reset);
 
-  return <Dialog open={open} onOpenChange={requestOpenChange}>
-    <DialogContent size="xl" className="rs-pm">
-      <DialogHeader><EditorHeading kind={series?.kind === 'show' ? 'Show' : 'Series'} name={series?.name} facts={[series && titleCount(series.mediaCount), series?.studioName]} libraryPath={series && `/series/${series.id}`} /></DialogHeader>
-      <DialogBody>
-        {!series && <p className="rs-pm-muted">Loading…</p>}
-        {series && <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="details">Details{draft.dirty && <span className="rs-pm-dirty" aria-label="Unsaved changes" />}</TabsTrigger>
-            <TabsTrigger value="videos">Videos</TabsTrigger>
-            <TabsTrigger value="match">Metadata Providers</TabsTrigger>
-            <TabsTrigger value="poster">Poster</TabsTrigger>
-            <TabsTrigger value="backdrop">Backdrop</TabsTrigger>
-          </TabsList>
-          <div className="rs-pm-panel">
-            <TabsContent value="videos"><VideosTab series={series} onChanged={changed} /></TabsContent>
-            <TabsContent value="match"><MatchTab series={series} onChanged={changed} /></TabsContent>
-            <TabsContent value="poster"><PosterTab series={series} onChanged={changed} /></TabsContent>
-            <TabsContent value="backdrop"><BackdropTab series={series} onChanged={changed} /></TabsContent>
-            <TabsContent value="details"><DetailsTab key={series.id} series={series} draft={draft} onSaved={changed} onDeleted={() => { onOpenChange(false); onDeleted?.(); }} /></TabsContent>
-          </div>
-        </Tabs>}
-      </DialogBody>
-    </DialogContent>
-    {discardPrompt}
-  </Dialog>;
+  const show = series?.kind === 'show';
+  return <EditorFrame open={open} onOpenChange={requestOpenChange} loading={!series} kind={show ? 'Show' : 'Collection'} name={series?.name}
+    art={series?.posterImageId ? seriesImageUrl(series.id, series.posterImageId) : null} artShape="poster"
+    chips={[series?.studioName ? { label: series.studioName } : null]}
+    facts={series ? [titleCount(series.mediaCount)] : []}
+    libraryPath={series && `/series/${series.id}`}
+    sections={[
+      { id: 'details', label: 'Details', dirty: draft.dirty },
+      { id: 'videos', label: show ? 'Seasons & episodes' : 'Videos', count: series?.mediaCount },
+      { id: 'match', label: 'Metadata providers' },
+      { id: 'poster', label: 'Poster' },
+      { id: 'backdrop', label: 'Backdrop' },
+    ]}
+    tab={tab} onTab={setTab} dirty={draft.dirty} invalid={!draft.value?.name?.trim()} formId="editor-details-series" onDiscard={draft.reset}
+    after={discardPrompt}>
+    {series && <>
+      <TabsContent value="videos"><VideosTab series={series} onChanged={changed} /></TabsContent>
+      <TabsContent value="match"><MatchTab series={series} onChanged={changed} /></TabsContent>
+      <TabsContent value="poster"><PosterTab series={series} onChanged={changed} /></TabsContent>
+      <TabsContent value="backdrop"><BackdropTab series={series} onChanged={changed} /></TabsContent>
+      <TabsContent value="details"><DetailsTab key={series.id} series={series} draft={draft} onSaved={changed} onDeleted={() => { onOpenChange(false); onDeleted?.(); }} /></TabsContent>
+    </>}
+  </EditorFrame>;
 }

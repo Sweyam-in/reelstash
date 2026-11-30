@@ -1,25 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@spatika/react';
-import {
-  AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, Copy, Database, HardDrive, Plug, RefreshCw, Rocket, Sparkles, WifiOff, Wrench,
-} from 'lucide-react';
-import { cancelJob, getAnalytics, getLibraries, getOverview, getStorageLocations, getUsageAnalytics, startLibraryScan } from '../../api';
-import { isActive, jobIcon, jobName, jobProgress, resultSummary } from '../../pages/jobKinds';
-import { ConsoleBarChart, EmptyState, ErrorState, JobStatus, MetricStrip, PageHeader, PageStack, Panel, PanelLink, ProgressBar, RangeTabs, SkeletonRows, Status, Meter } from '../components';
-import { formatBytes, formatHours, formatNumber, isLowSpace, plural, timeAgo, usedFraction } from '../lib/format';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Copy, Database, Download, HardDrive, Plug, Rocket, Sparkles, WifiOff, Wrench } from 'lucide-react';
+import { cancelJob, getAnalytics, getDownloads, getSetupStatus, getLibraries, getOverview, getStorageLocations, getUsageAnalytics } from '../../api';
+import { FILTERS } from '../../downloadsModel';
+import { isActive, jobName, jobProgress } from '../../pages/jobKinds';
+import { EmptyState, ErrorState, PageHeader, PageStack, Panel, SkeletonRows, Status } from '../components';
+import { formatBytes, formatHours, formatNumber, isLowSpace, plural, timeAgo } from '../lib/format';
 import { useJobs } from '../lib/useJobs';
 import { useNotify } from '../lib/notify';
 import { useResource } from '../lib/useResource';
 import { useSignals } from '../lib/signals';
+import { useSession } from '../lib/session';
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const RANGES = [{ value: '7', label: '7d' }, { value: '30', label: '30d' }, { value: '90', label: '90d' }];
 const TONE_RANK = { crit: 0, warn: 1, info: 2 };
 
 // What needs a human, most urgent first. Every row comes from a real signal; empty when all is well.
-function attentionItems({ overview, disks, reviewCount, health }) {
+export function attentionItems({ overview, disks, reviewCount, health, downloads }) {
   const items = [];
+  if (downloads?.configured && !downloads.connected) items.push({ key: 'qbit', tone: 'crit', icon: Download, title: 'qBittorrent can’t be reached', detail: downloads.error || 'Downloads are paused until it answers again.', action: 'Open download settings', href: '/downloads/settings' });
+  const errored = (downloads?.torrents || []).filter(FILTERS.find(f => f.id === 'errored')?.test || (() => false));
+  if (errored.length) items.push({ key: 'torrent-errors', tone: 'warn', icon: Download, title: `${plural(errored.length, 'torrent')} with errors`, detail: errored.slice(0, 3).map(t => t.name).join(', '), action: 'Open Arrivals', href: '/downloads?filter=errored' });
   const offline = disks.filter(d => !d.online);
   if (offline.length) items.push({ key: 'offline', tone: 'crit', icon: WifiOff, title: `${plural(offline.length, 'storage location')} offline`, detail: offline.map(d => d.name).join(', '), action: 'Check storage', to: '/admin/storage' });
   const full = disks.filter(d => d.online && isLowSpace(d));
@@ -37,199 +39,217 @@ function attentionItems({ overview, disks, reviewCount, health }) {
   return items.sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]);
 }
 
-function dayLabel(date) {
-  return new Date(`${date}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+// Getting started: each step reads real state, so it ticks itself off. Stays until every step is
+// done or the admin hides it (per browser).
+const SETUP_HIDDEN_KEY = 'reelstash-admin-setup-hidden';
+export function setupSteps({ setup, downloads, users }) {
+  if (!setup) return [];
+  return [
+    { key: 'disk', title: 'Add a disk', detail: 'Where your videos live on this server.', done: setup.storageCount > 0, action: 'Add a disk', to: '/admin/storage?new=1' },
+    { key: 'library', title: 'Make a library', detail: 'Folders people browse together, and what kind of videos they hold.', done: setup.libraryCount > 0, action: 'New library', to: '/admin/libraries?new=1' },
+    { key: 'provider', title: 'Turn on a metadata source', detail: 'A free TMDB key gives posters, cast and descriptions.', done: setup.providerCount > 0, optional: true, action: 'Open Connections', to: '/admin/metadata/providers' },
+    { key: 'scan', title: 'Run the first scan', detail: 'Indexes every video in your libraries.', done: setup.scanCount > 0, action: 'Open the setup guide', to: '/admin/setup' },
+    { key: 'downloads', title: 'Connect qBittorrent', detail: 'Download from ReelStash and land files straight in a library.', done: !!downloads?.configured, optional: true, action: 'Connect', href: '/downloads/settings' },
+    { key: 'people', title: 'Invite the people you live with', detail: 'Each person gets their own history and only the libraries you choose.', done: (users ?? 0) > 1, optional: true, action: 'Add a person', to: '/admin/users?new=1' },
+  ];
 }
 
-function StatusBanner({ summary, health, loading, error, attentionCount }) {
-  if (loading) return <div className="console-banner" role="status"><Status tone="neutral">Checking system status…</Status></div>;
-  if (error && !health) return <div className="console-banner" data-tone="warn" role="status"><Status tone="warn">Status unavailable</Status><span className="console-banner__meta">The health check did not answer. {error.message}</span><Link className="console-banner__link console-section__link" to="/admin/system">System status</Link></div>;
-  const tone = summary.tone;
-  const title = tone === 'ok' ? (attentionCount ? 'All systems normal' : 'All systems normal') : tone === 'crit' ? `Something needs attention: ${summary.label}` : `Working, with ${summary.label}`;
-  return <div className="console-banner" data-tone={tone === 'ok' ? undefined : tone} role="status">
-    <Status tone={tone} pulse={tone === 'ok'}><span className="console-banner__title">{title}</span></Status>
-    {health && <span className="console-banner__meta">Up {formatUptime(health.runtime.uptimeSeconds)} · {plural(health.streams.streams, 'stream')} playing · {plural(health.jobs.pending, 'job')} queued · database {health.database.latencyMs.toFixed(0)} ms</span>}
-    <Link className="console-banner__link console-section__link" to="/admin/system">System status</Link>
-  </div>;
-}
 
-function formatUptime(seconds) {
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
-}
+// What kind of item it is, for the chip and the Inbox filter.
+const KIND = {
+  qbit: ['Downloads', 'crit', 'problems'], 'torrent-errors': ['Downloads', 'warn', 'problems'], offline: ['Storage', 'crit', 'problems'], space: ['Storage', 'warn', 'problems'],
+  failed: ['Failed job', 'crit', 'problems'], review: ['Decisions', 'sig', 'decisions'], dupes: ['Clean-up', 'sig', 'decisions'], meta: ['Decisions', 'sig', 'decisions'],
+};
+const kindOf = item => KIND[item.key] || (item.tone === 'info' ? ['Update', 'info', 'updates'] : [item.tone === 'crit' ? 'Problem' : 'System', item.tone, 'problems']);
+const FILTER_LABEL = { all: 'All', problems: 'Problems', decisions: 'Decisions', updates: 'Updates' };
 
-function Attention({ items, loading }) {
+// Snoozed inbox items stay hidden for a week, per browser.
+const SNOOZE_KEY = 'reelstash-admin-snoozed';
+const WEEK = 7 * 24 * 3600 * 1000;
+function readSnoozed() { try { return JSON.parse(localStorage.getItem(SNOOZE_KEY) || '{}'); } catch { return {}; } }
+
+function Inbox({ items: all, loading }) {
   const navigate = useNavigate();
-  if (loading) return <Panel title="Needs attention" bodyless><SkeletonRows rows={2} label="Loading alerts" /></Panel>;
-  if (!items.length) return <Panel title="Needs attention" bodyless><EmptyState compact icon={CheckCircle2} title="Nothing needs attention" message="Storage is online, no job failed this week, and there is nothing waiting for review." /></Panel>;
-  return <Panel title="Needs attention" subtitle={plural(items.length, 'item')} bodyless>
-    <ul className="console-attention">
-      {items.map(item => <li key={item.key} data-tone={item.tone}>
-        <span className="console-attention__sev" aria-hidden="true" />
-        <item.icon size={16} className="console-attention__icon" aria-hidden="true" />
-        <div className="console-attention__copy">
-          <p className="console-attention__title">{item.title}<span className="console-sr-only"> ({item.tone === 'crit' ? 'critical' : item.tone === 'warn' ? 'warning' : 'info'})</span></p>
-          <p className="console-attention__detail">{item.detail}</p>
-        </div>
-        <Button size="sm" variant="ghost" onClick={() => navigate(item.to)} trailingIcon={<ArrowRight size={14} />}>{item.action}</Button>
-      </li>)}
-    </ul>
-  </Panel>;
-}
-
-function ActivityChart() {
-  const [range, setRange] = useState('30');
-  const [series, setSeries] = useState('watch');
-  const usage = useResource(() => getUsageAnalytics(Number(range), TIME_ZONE), [range]);
-  const data = usage.data;
-  const watch = data?.watch;
-  const labels = (watch?.daily || []).map(d => dayLabel(d.date));
-  const hasWatch = (watch?.hours || 0) >= 0.01;
-  const added = data?.library?.daily || [];
-  return <Panel title="Activity" subtitle={series === 'watch' ? 'Hours watched per day, across everyone.' : 'Titles added per day.'}
-    actions={<>
-      <RangeTabs label="Chart" value={series} onChange={setSeries} options={[{ value: 'watch', label: 'Watch time' }, { value: 'added', label: 'Added' }]} />
-      <RangeTabs label="Time range" value={range} onChange={setRange} options={RANGES} />
-    </>}>
-    {usage.error && !data ? <ErrorState compact title="Couldn't load activity" error={usage.error} onRetry={usage.reload} />
-      : !data ? <SkeletonRows rows={3} label="Loading activity" />
-        : series === 'watch'
-          ? (hasWatch
-            ? <ConsoleBarChart series={[{ id: 'hours', label: 'Hours', data: watch.daily.map(d => Number(d.hours.toFixed(2))) }]} labels={labels} yFormat={v => `${v} h`} />
-            : <EmptyState compact title="No watch time in this period" message={watch.sessions ? 'Plays started, but no watch time was recorded yet.' : 'Nobody has watched anything in this range.'} />)
-          : (data.library.addedItems
-            ? <ConsoleBarChart series={[{ id: 'items', label: 'Titles added', data: added.map(d => d.items) }]} labels={added.map(d => dayLabel(d.date))} />
-            : <EmptyState compact title="Nothing added in this period" message="New titles show up here after a scan finds them." />)}
-  </Panel>;
-}
-
-function Operations({ jobsApi, libraries, disks }) {
-  const notify = useNotify();
-  const [busy, setBusy] = useState(null);
-  const jobs = jobsApi.data?.items || [];
-  const running = jobs.filter(isActive);
-  const scanning = new Set(running.filter(j => j.kind === 'SCAN' && j.libraryId).map(j => j.libraryId));
-
-  async function scan(library) {
-    setBusy(library.id);
-    try { await startLibraryScan(library.id); notify.success(`Scanning ${library.name}`); await jobsApi.reload(); }
-    catch (err) { notify.error('start the scan', err); }
-    finally { setBusy(null); }
+  const [snoozed, setSnoozed] = useState(readSnoozed);
+  const [filter, setFilter] = useState('all');
+  const now = Date.now();
+  const awake = all.filter(item => !(snoozed[item.key] > now));
+  const hidden = all.length - awake.length;
+  const count = f => (f === 'all' ? awake.length : awake.filter(i => kindOf(i)[2] === f).length);
+  const items = filter === 'all' ? awake : awake.filter(i => kindOf(i)[2] === filter);
+  function snooze(key) {
+    const next = { ...snoozed, [key]: Date.now() + WEEK };
+    setSnoozed(next);
+    try { localStorage.setItem(SNOOZE_KEY, JSON.stringify(next)); } catch { /* convenience only */ }
   }
+  const go = item => (item.href ? window.location.assign(item.href) : navigate(item.to));
+  return <section className="console-panel" aria-label="Inbox">
+    <div className="console-table-toolbar">
+      <div className="booth-seg" role="radiogroup" aria-label="Filter inbox">
+        {Object.keys(FILTER_LABEL).map(f => <button key={f} type="button" role="radio" aria-checked={filter === f} className={filter === f ? 'on' : undefined} onClick={() => setFilter(f)}>{FILTER_LABEL[f]} · {count(f)}</button>)}
+      </div>
+      <span className="booth-sp" />
+      <span className="console-muted" style={{ fontSize: 12 }}>Most serious first{hidden ? ` · snoozed ${hidden}` : ''}</span>
+    </div>
+    {loading ? <SkeletonRows rows={3} label="Loading alerts" />
+      : !items.length ? <EmptyState compact icon={CheckCircle2} title="Nothing needs you" message={hidden ? `${plural(hidden, 'item')} snoozed for now.` : filter === 'all' ? 'Storage is online, no job failed this week, and nothing waits for review.' : `No ${FILTER_LABEL[filter].toLowerCase()} right now.`} />
+        : <ul className="console-attention booth-inbox">
+          {items.map(item => {
+            const [kind, chip] = kindOf(item);
+            return <li key={item.key} data-tone={item.tone}>
+              <span className="console-attention__sev" data-tone={chip === 'sig' ? 'live' : item.tone} aria-hidden="true" />
+              <div className="console-attention__copy">
+                <div className="booth-inbox__head"><span className="booth-chip" data-tone={chip}>{kind}</span><p className="console-attention__title">{item.title}<span className="console-sr-only"> ({item.tone === 'crit' ? 'critical' : item.tone === 'warn' ? 'warning' : 'info'})</span></p></div>
+                <p className="console-attention__detail">{item.detail}</p>
+                <div className="booth-inbox__actions">
+                  <Button size="sm" onClick={() => go(item)}>{item.action}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => snooze(item.key)} aria-label={`Snooze ${item.title} for a week`}>Snooze a week</Button>
+                </div>
+              </div>
+            </li>;
+          })}
+        </ul>}
+  </section>;
+}
+
+// Arrivals at a glance: how many are in each stage on the way into a library.
+function Arriving({ downloads, jobs, reviewCount }) {
+  const configured = !!downloads?.configured;
+  const torrents = downloads?.torrents || [];
+  const test = id => FILTERS.find(f => f.id === id)?.test || (() => false);
+  const downloading = torrents.filter(test('downloading')).sort((a, b) => (b.progress || 0) - (a.progress || 0));
+  const moving = torrents.filter(t => t.move?.status === 'MOVING').length;
+  const scanning = jobs.filter(j => isActive(j) && j.kind === 'SCAN').length;
+  const top = downloading[0];
+  return <section className="console-panel" aria-label="Arriving">
+    <div className="console-panel__head"><h2 className="console-panel__title">Arriving</h2><a className="console-section__link console-panel__actions" href="/downloads">Arrivals</a></div>
+    <div className="console-panel__body booth-arriving">
+      {!configured ? <div className="booth-arriving__empty"><span className="console-muted">Connect qBittorrent to download from here and land files straight in a library.</span><Button size="sm" variant="outline" onClick={() => window.location.assign('/downloads/settings')}>Connect</Button></div>
+        : !downloads.connected ? <span className="console-muted">qBittorrent can’t be reached. Downloads show here again once it answers.</span>
+          : <>
+            <div className="booth-stages">
+              <div className="booth-stage"><b data-hot={downloading.length > 0 || undefined}>{downloading.length}</b>Downloading</div><span className="console-muted">›</span>
+              <div className="booth-stage"><b>{moving}</b>Moving</div><span className="console-muted">›</span>
+              <div className="booth-stage"><b>{scanning}</b>Scanning</div><span className="console-muted">›</span>
+              <div className="booth-stage"><b data-hot={reviewCount > 0 || undefined}>{formatNumber(reviewCount)}</b>To review</div>
+            </div>
+            {top && <><div className="console-row booth-flat"><div className="console-row__main"><span className="console-row__title">{top.name}</span><span className="console-row__meta">{Math.round((top.progress || 0) * 100)}%{top.category ? ` · then ${top.category}` : ''}</span></div></div>
+              <div className="booth-bar" data-tone="live"><i style={{ width: `${Math.round((top.progress || 0) * 100)}%` }} /></div></>}
+          </>}
+    </div>
+  </section>;
+}
+
+export function RunningNow({ jobsApi }) {
+  const notify = useNotify();
+  const running = (jobsApi.data?.items || []).filter(isActive);
   async function stop(job) {
     try { await cancelJob(job.id); notify.success(`${jobName(job)} stopped`); await jobsApi.reload(); }
     catch (err) { notify.error('stop the job', err); }
   }
-
-  return <div className="console-grid-2">
-    <Panel title="Running now" subtitle={running.length ? `${plural(running.length, 'job')} in progress` : undefined} actions={<PanelLink to="/admin/jobs">All jobs</PanelLink>} bodyless>
-      {jobsApi.loading ? <SkeletonRows rows={2} /> : !running.length ? <EmptyState compact title="Nothing is running" message="Scans and other tasks show here while they work." />
-        : <ul className="console-rows">
-          {running.slice(0, 5).map(job => {
-            const p = jobProgress(job);
-            const Icon = jobIcon(job.kind);
-            return <li key={job.id} className="console-row">
-              <div className="console-row__main">
-                <span className="console-row__title"><Icon size={14} aria-hidden="true" />{jobName(job)}<JobStatus status={job.status} /></span>
-                <span className="console-row__meta">{p.label}{p.percent != null ? ` · ${p.percent}%` : ''}</span>
-              </div>
-              <div className="console-row__aside"><Button size="sm" variant="outline" onClick={() => stop(job)}>Stop</Button></div>
-              <div className="console-row__bar"><ProgressBar percent={p.percent} label={`${jobName(job)} progress`} /></div>
-            </li>;
-          })}
-        </ul>}
-    </Panel>
-
-    <Panel title="Libraries & storage" actions={<PanelLink to="/admin/libraries">Manage</PanelLink>} bodyless>
-      {!libraries.length && !disks.length ? <EmptyState compact title="Nothing set up yet" action={<Button size="sm" asChild><Link to="/admin/setup">Open the setup guide</Link></Button>} />
-        : <ul className="console-rows">
-          {libraries.map(library => {
-            const isScanning = library.scanning || scanning.has(library.id);
-            const offline = library.roots.length > 0 && library.roots.every(root => disks.find(d => d.id === root.storageLocationId)?.online === false);
-            return <li key={`l${library.id}`} className="console-row">
-              <div className="console-row__main">
-                <span className="console-row__title">{library.name}{offline && <Status tone="crit">Offline</Status>}</span>
-                <span className="console-row__meta">{plural(library.mediaCount, 'title')} · {formatBytes(library.totalBytes)} · {isScanning ? 'scanning now' : library.lastScanAt ? `scanned ${timeAgo(library.lastScanAt)}` : 'never scanned'}</span>
-              </div>
-              <div className="console-row__aside">
-                <Button size="sm" variant="ghost" aria-label={`Scan ${library.name}`} title={offline ? 'Storage is offline' : 'Scan now'} disabled={isScanning || busy === library.id || offline || !library.roots.length} onClick={() => scan(library)} leadingIcon={<RefreshCw size={14} className={isScanning ? 'console-spin' : ''} />}>Scan</Button>
-              </div>
-            </li>;
-          })}
-          {disks.map(disk => {
-            const used = usedFraction(disk);
-            return <li key={`d${disk.id}`} className="console-row">
-              <div className="console-row__main">
-                <span className="console-row__title"><HardDrive size={14} aria-hidden="true" />{disk.name}{!disk.online && <Status tone="crit">Offline</Status>}</span>
-                <span className="console-row__meta">{used != null ? `${formatBytes(disk.availableCapacity)} free of ${formatBytes(disk.totalCapacity)}` : disk.mountPath}</span>
-              </div>
-              {used != null && <div className="console-row__aside"><span className="console-num console-small">{Math.round(used * 100)}% used</span></div>}
-              {used != null && <div className="console-row__bar"><Meter fraction={used} label={`${disk.name} used space`} /></div>}
-            </li>;
-          })}
-        </ul>}
-    </Panel>
-  </div>;
+  return <section className="console-panel" aria-label="Running now">
+    <div className="console-panel__head"><h2 className="console-panel__title">Running now</h2>{running.length > 0 && <Status tone="accent">{running.length}</Status>}<Link className="console-section__link console-panel__actions" to="/admin/activity">Activity</Link></div>
+    {jobsApi.loading ? <SkeletonRows rows={2} /> : !running.length ? <div className="console-panel__body console-muted">Nothing is running. Scans and other tasks show here while they work.</div>
+      : <ul className="console-rows">{running.slice(0, 5).map(job => {
+        const p = jobProgress(job);
+        return <li key={job.id} className="console-row">
+          <div className="console-row__main"><span className="console-row__title">{jobName(job)}</span><span className="console-row__meta">{p.label}</span></div>
+          {p.percent != null && <span className="console-num console-muted">{p.percent}%</span>}
+          <Button size="sm" variant="ghost" onClick={() => stop(job)}>{job.status === 'PENDING' ? 'Cancel' : 'Stop'}</Button>
+        </li>;
+      })}</ul>}
+  </section>;
 }
 
-function RecentActivity({ jobsApi }) {
-  const finished = (jobsApi.data?.items || []).filter(j => !isActive(j)).slice(0, 8);
-  return <Panel title="Recent activity" actions={<PanelLink to="/admin/jobs?tab=history">History</PanelLink>} bodyless>
-    {jobsApi.loading ? <SkeletonRows rows={3} /> : !finished.length ? <EmptyState compact title="Nothing has run yet" message="Scan a library to get started." />
-      : <ul className="console-feed">
-        {finished.map(job => <li key={job.id} className="console-feed__item" data-clickable>
-          <span className="console-feed__dot" data-tone={job.status === 'FAILED' ? 'crit' : job.status === 'COMPLETED' ? 'ok' : undefined} aria-hidden="true" />
-          <Link to={`/admin/jobs?tab=history&job=${job.id}`} className="console-feed__copy console-feed__link">
-            <span className="console-feed__title">{jobName(job)} <JobStatus status={job.status} /></span>
-            <span className="console-feed__detail">{resultSummary(job)}</span>
-          </Link>
-          <time className="console-feed__time">{timeAgo(job.finishedAt || job.createdAt)}</time>
+function ThisWeek({ analytics, usage, disks, libraries }) {
+  const sized = disks.filter(d => d.totalCapacity);
+  const capacity = sized.reduce((t, d) => t + d.totalCapacity, 0);
+  const used = sized.reduce((t, d) => t + (d.usedCapacity || 0), 0);
+  const added = (analytics?.itemsAddedByDay || []).slice(-7).reduce((t, d) => t + d.count, 0);
+  return <section className="console-panel" aria-label="This week">
+    <div className="console-panel__head"><h2 className="console-panel__title">This week</h2><Link className="console-section__link console-panel__actions" to="/admin/insights">Insights</Link></div>
+    <div className="console-panel__body"><dl className="booth-dl">
+      <dt>Added</dt><dd className="console-num">{plural(added, 'title')} · {formatNumber(analytics?.totalMediaItems)} in all</dd>
+      <dt>Watched</dt><dd className="console-num">{formatHours(usage?.watch.hours)} by {plural(usage?.users.active ?? 0, 'person', 'people')}</dd>
+      <dt>Storage</dt><dd className="console-num">{capacity ? `${formatBytes(used)} of ${formatBytes(capacity)}` : 'No capacity reported yet'}</dd>
+      <dt>Libraries</dt><dd>{libraries.length} · <Link className="console-link" to="/admin/libraries">manage</Link></dd>
+    </dl></div>
+  </section>;
+}
+
+// First run: the whole of Home is the checklist, as on the board. Each step reads real state.
+function SetupHome({ steps, onHide }) {
+  const navigate = useNavigate();
+  const done = steps.filter(s => s.done).length;
+  const current = steps.find(s => !s.done)?.key;
+  return <PageStack>
+    <div className="booth-narrow">
+      <PageHeader title="Let’s get ReelStash ready" subtitle="Six steps, most of the time is the first scan. Skip anything and come back; this checklist stays on Home until it is done."
+        actions={<><span className="console-num booth-progress-label">{done} of {steps.length}</span><div className="booth-bar" data-tone="ok" style={{ width: 160 }} role="progressbar" aria-label="Setup progress" aria-valuenow={done} aria-valuemin={0} aria-valuemax={steps.length}><i style={{ width: `${(done / steps.length) * 100}%` }} /></div></>} />
+      <section className="console-panel" aria-label="Getting started"><ul className="console-rows">
+        {steps.map((step, i) => <li key={step.key} className="console-row booth-step" data-state={step.done ? 'done' : step.key === current ? 'now' : 'next'}>
+          <span className="booth-step__mark" aria-hidden="true">{step.done ? '✓' : i + 1}</span>
+          <div className="console-row__main">
+            <span className="console-row__title">{step.title}{step.optional ? ' (optional)' : ''}{step.done && <span className="console-sr-only"> (done)</span>}</span>
+            <span className="console-row__meta">{step.detail}</span>
+          </div>
+          {!step.done && <Button size="sm" variant={step.key === current ? undefined : 'outline'} onClick={() => (step.to ? navigate(step.to) : window.location.assign(step.href))}>{step.action}</Button>}
         </li>)}
-      </ul>}
-  </Panel>;
+      </ul></section>
+      <div className="console-callout booth-note">Nothing here touches your files. ReelStash only reads the folders you point at, and writes artwork and NFO files only when you turn that on in Storage › Organize.</div>
+      <div className="booth-setup-foot"><Link className="console-link" to="/admin/setup"><Rocket size={14} aria-hidden="true" /> Start the setup guide</Link><Button variant="ghost" size="sm" onClick={onHide}>Hide checklist and show Home</Button></div>
+    </div>
+  </PageStack>;
+}
+
+function greeting(date = new Date()) {
+  const h = date.getHours();
+  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
 export function DashboardPage() {
-  const { health, healthError, healthLoading, summary, reviewCount } = useSignals();
+  const session = useSession();
+  const { health, reviewCount } = useSignals();
   const jobsApi = useJobs({ limit: 30 });
   const overview = useResource(() => getOverview(), [], { interval: 30_000 });
   const analytics = useResource(() => getAnalytics(), []);
   const usage = useResource(() => getUsageAnalytics(14, TIME_ZONE), []);
   const libs = useResource(() => getLibraries().then(r => r.items || []), [], { interval: 30_000 });
   const disks = useResource(() => getStorageLocations().then(r => r.items || []), [], { interval: 30_000 });
-  const notify = useNotify();
-  void notify;
+  // Downloads are optional; when qBittorrent isn't set up the inbox leaves them out.
+  const downloads = useResource(() => getDownloads().catch(() => null), [], { interval: 30_000 });
+  const setup = useResource(() => getSetupStatus(), []);
+  const [setupHidden, setSetupHidden] = useState(() => { try { return localStorage.getItem(SETUP_HIDDEN_KEY) === '1'; } catch { return false; } });
 
   const diskList = disks.data || [];
-  const attention = useMemo(() => attentionItems({ overview: overview.data, disks: diskList, reviewCount, health }), [overview.data, diskList, reviewCount, health]);
-  const sized = diskList.filter(d => d.totalCapacity);
-  const capacity = sized.reduce((t, d) => t + d.totalCapacity, 0);
-  const used = sized.reduce((t, d) => t + (d.usedCapacity || 0), 0);
-  const usedPercent = capacity ? Math.round((used / capacity) * 100) : null;
-  const added14 = (analytics.data?.itemsAddedByDay || []).reduce((t, d) => t + d.count, 0);
-  const metricsLoading = analytics.loading || usage.loading || disks.loading;
-  const firstRun = disks.data && disks.data.length === 0;
+  const attention = useMemo(() => attentionItems({ overview: overview.data, disks: diskList, reviewCount, health, downloads: downloads.data }), [overview.data, diskList, reviewCount, health, downloads.data]);
+  const steps = setupSteps({ setup: setup.data, downloads: downloads.data, users: usage.data?.users.total });
+  const requiredLeft = steps.some(s => !s.done && !s.optional);
+  if (steps.length && requiredLeft && !setupHidden) {
+    return <SetupHome steps={steps} onHide={() => { setSetupHidden(true); try { localStorage.setItem(SETUP_HIDDEN_KEY, '1'); } catch { /* convenience only */ } }} />;
+  }
+
+  const jobs = jobsApi.data?.items || [];
+  const running = jobs.filter(isActive).length;
+  const dl = (downloads.data?.torrents || []).filter(FILTERS.find(f => f.id === 'downloading')?.test || (() => false)).length;
+  const name = (session?.displayName || session?.username || '').trim().split(/\s+/)[0];
+  const lastFailed = jobs.find(j => j.status === 'FAILED');
+  const summary = [
+    attention.length ? `${plural(attention.length, 'thing')} need${attention.length === 1 ? 's' : ''} you.` : 'Nothing needs you.',
+    running || dl ? `${plural(running, 'job')}${dl ? ` and ${plural(dl, 'download')}` : ''} ${running + dl === 1 ? 'is' : 'are'} running.` : 'Nothing is running.',
+    lastFailed ? `Last failure ${timeAgo(lastFailed.finishedAt || lastFailed.createdAt)}.` : 'Nothing failed recently.',
+  ].join(' ');
 
   return <PageStack>
-    <PageHeader title="Dashboard" subtitle="What is happening in ReelStash right now, and what needs you."
-      actions={firstRun ? <Button asChild><Link to="/admin/setup"><Rocket size={14} /> Start the setup guide</Link></Button> : <Button variant="outline" asChild><Link to="/admin/analytics">Open analytics</Link></Button>} />
-
-    <StatusBanner summary={summary} health={health} loading={healthLoading && !health} error={healthError} attentionCount={attention.length} />
-
-    {overview.error && !overview.data ? <Panel bodyless><ErrorState title="Couldn't load the overview" error={overview.error} onRetry={overview.reload} /></Panel>
-      : <Attention items={attention} loading={overview.loading || disks.loading} />}
-
-    <MetricStrip label="Key metrics" loading={metricsLoading} items={[
-      { label: 'Titles', value: formatNumber(analytics.data?.totalMediaItems), detail: added14 ? `+${formatNumber(added14)} in the last 14 days` : `${plural(analytics.data?.totalPerformers ?? 0, 'person', 'people')} · ${plural(analytics.data?.totalStudios ?? 0, 'studio')}`, to: '/admin/videos' },
-      { label: 'Storage free', value: capacity ? formatBytes(capacity - used) : '—', detail: capacity ? `${usedPercent}% of ${formatBytes(capacity)} used · media ${formatBytes(analytics.data?.totalSizeBytes)}` : 'No capacity reported yet', tone: usedPercent >= 90 ? 'danger' : usedPercent >= 75 ? 'warning' : undefined, to: '/admin/storage' },
-      { label: 'Watch time, 14 days', value: formatHours(usage.data?.watch.hours), detail: `${plural(usage.data?.watch.sessions ?? 0, 'play')}`, to: '/admin/analytics' },
-      { label: 'Active viewers', value: formatNumber(usage.data?.users.active), detail: `of ${plural(usage.data?.users.total ?? 0, 'user')} · ${formatNumber(usage.data?.users.activeToday)} today`, to: '/admin/users' },
-    ]} />
-
-    <ActivityChart />
-    <Operations jobsApi={jobsApi} libraries={libs.data || []} disks={diskList} />
-    <RecentActivity jobsApi={jobsApi} />
+    <PageHeader title={name ? `${greeting()}, ${name}` : greeting()} subtitle={summary} />
+    <div className="booth-home">
+      {overview.error && !overview.data ? <Panel bodyless><ErrorState title="Couldn't load the overview" error={overview.error} onRetry={overview.reload} /></Panel>
+        : <Inbox items={attention} loading={overview.loading || disks.loading} />}
+      <div className="booth-col">
+        <Arriving downloads={downloads.data} jobs={jobs} reviewCount={reviewCount} />
+        <RunningNow jobsApi={jobsApi} />
+        <ThisWeek analytics={analytics.data} usage={usage.data} disks={diskList} libraries={libs.data || []} />
+      </div>
+    </div>
   </PageStack>;
 }

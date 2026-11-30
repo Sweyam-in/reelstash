@@ -1,16 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Checkbox, Input } from '@spatika/react';
-import { AlertTriangle, BrushCleaning, ChevronDown, ChevronRight, CircleStop, Database, FolderOpen, HardDrive, ScanSearch } from 'lucide-react';
-import { cancelJob, getHousekeeping, runHousekeeping, updateHousekeepingSettings } from '../../api';
+import { AlertTriangle, BrushCleaning, Copy, Trash2, Undo2, ChevronDown, ChevronRight, CircleStop, Database, FolderOpen, HardDrive, ScanSearch } from 'lucide-react';
+import { cancelJob, getHousekeeping, getTrash, restoreTrash, runHousekeeping, updateHousekeepingSettings } from '../../api';
 import { useServerEvent } from '../../events';
 import { GROUPS, RETENTION, findingsFor, selectionTotals } from '../../pages/housekeepingModel';
-import { Callout, EmptyState, ErrorState, Field, MetricStrip, PageHeader, PageStack, Panel, ProgressBar, SectionTabs, SettingsGroup, SettingsRow, SkeletonRows, Status, Tag, useConfirm } from '../components';
+import { Callout, EmptyState, ErrorState, Field, MetricStrip, PageHeader, PageStack, Panel, ProgressBar, SettingsGroup, SettingsRow, SkeletonRows, Status, Tag, useConfirm } from '../components';
 import { formatBytes, formatNumber, plural, timeAgo } from '../lib/format';
-import { tabsOf } from '../lib/navigation';
 import { useNotify } from '../lib/notify';
 import { useResource } from '../lib/useResource';
-import { automationTabs } from './AutomationPage';
 
 const GROUP_ICON = { files: HardDrive, database: Database, library: FolderOpen };
 
@@ -73,6 +71,27 @@ function RetentionForm({ settings, defaults, onSaved }) {
       </SettingsRow>)}
     </SettingsGroup>
   </form>;
+}
+
+// Files the duplicate clean-up moved aside. They stay on the same disk until removed there, so the
+// place where you free up space is also where you undo it.
+function TrashPanel() {
+  const notify = useNotify();
+  const trash = useResource(() => getTrash().then(r => r.items || []).catch(() => []), []);
+  const items = trash.data || [];
+  async function restore(item) {
+    try { const r = await restoreTrash(item.id); notify.success('Restored', `${r.path || item.path} is back. Scan the library to index it again.`); await trash.reload(); }
+    catch (err) { notify.error('restore that file', err); }
+  }
+  return <Panel title={<span className="console-title-cell"><Trash2 size={15} aria-hidden="true" />Trash</span>} subtitle="Copies moved aside by the duplicate clean-up. Restore puts a file back where it was." bodyless
+    actions={<Link className="console-link console-small" to="/admin/duplicates"><Copy size={12} aria-hidden="true" /> Find duplicate files</Link>}>
+    {trash.loading && !trash.data ? <SkeletonRows rows={2} /> : !items.length
+      ? <EmptyState compact icon={Trash2} title="Trash is empty" message="When you keep one copy of a duplicate, the others land here first." />
+      : <ul className="console-rows" aria-label="Trash">{items.map(item => <li key={item.id} className="console-row">
+        <div className="console-row__main"><span className="console-row__title">{item.title || item.path}</span><span className="console-row__meta"><code className="console-code">{item.path}</code></span></div>
+        <div className="console-row__aside"><Button size="sm" variant="outline" onClick={() => restore(item)} leadingIcon={<Undo2 size={14} />}>Restore</Button></div>
+      </li>)}</ul>}
+  </Panel>;
 }
 
 export function HousekeepingPage() {
@@ -141,13 +160,12 @@ export function HousekeepingPage() {
   const progress = active && active.progressTotal > 0 ? Math.round((active.progressDone / active.progressTotal) * 100) : null;
 
   return <PageStack>
-    <PageHeader title="Housekeeping" subtitle="Clear out what ReelStash leaves behind: unused images, stale caches, unfinished files and old history. Analyze first; nothing is deleted until you clean up."
+    <PageHeader title="Free up space" subtitle="Clear out what ReelStash leaves behind, and undo what the duplicate clean-up moved aside. Analyze first; nothing is deleted until you clean up."
       actions={<>
         <Button variant="outline" onClick={() => start(true)} disabled={!d || !!active || busy} leadingIcon={<ScanSearch size={14} />}>Analyze</Button>
         <Button onClick={() => start(false)} disabled={!d || !!active || busy || !selected?.size} leadingIcon={<BrushCleaning size={14} />}>Clean up</Button>
       </>} />
-    <SectionTabs entries={automationTabs} activePath="/admin/housekeeping" label="Automation sections" />
-    <p className="console-muted console-small">To run it regularly, add a schedule on the <Link className="console-link" to="/admin/automation">Automation</Link> page.</p>
+    <p className="console-muted console-small">To run it regularly, add a schedule under <Link className="console-link" to="/admin/automation">Activity · Schedules &amp; watching</Link>.</p>
 
     {data.error && !d ? <Panel bodyless><ErrorState title="Couldn't load housekeeping" error={data.error} onRetry={data.reload} /></Panel> : !d ? <Panel bodyless><SkeletonRows rows={6} /></Panel> : <>
       {active && <div className="console-banner" role="status">
@@ -176,6 +194,7 @@ export function HousekeepingPage() {
           </ul>
         </Panel>;
       })}
+      <TrashPanel />
       <RetentionForm settings={d.settings} defaults={d.defaults} onSaved={reload} />
       {!!d.storage?.length && <Panel title="Data folders" subtitle="Space ReelStash’s generated files take on the server. Sizes refresh every few minutes." bodyless>
         <ul className="console-rows" aria-label="Data folders">{d.storage.map(f => <li key={f.name} className="console-row">

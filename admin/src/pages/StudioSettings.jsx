@@ -8,8 +8,9 @@ import {
   deleteStudio, deleteStudioImage, getMediaItems, getStudio, getStudioDuplicates, getStudioMatchJob, getStudios, linkStudioMedia, matchStudioProvider, mergeStudio,
   searchStudioProviders, studioImageUrl, unlinkStudioMedia, unmatchStudioProvider, updateStudio, uploadStudioImage,
 } from '../api';
-import { EditorHeading, titleCount } from './EditorHeading';
-import { SaveRow, useCloseGuard, useDetailsDraft } from './editorParts';
+import { titleCount } from './EditorHeading';
+import { EditorFrame } from './EditorFrame';
+import { ConfirmDialog, SaveRow, useCloseGuard, useDetailsDraft } from './editorParts';
 import { PerformerMatch } from './PerformerMatch';
 import { TitleThumb } from './PerformerSettings';
 
@@ -66,7 +67,7 @@ function DetailsTab({ studio, draft, onSaved, onDeleted }) {
     }
   }
 
-  return <form className="rs-pm-form" onSubmit={save}>
+  return <form id="editor-details-studio" className="rs-pm-form" onSubmit={save}>
     <FormField label="Name" error={name.trim() ? undefined : 'Enter a name.'} description={name.trim() !== studio.name ? 'Renaming also rewrites the studio in the NFO file of each of its titles.' : undefined}><Input value={name} onChange={e => draft.set({ name: e.target.value })} /></FormField>
     <FormField label="Website" optional><Input type="url" inputMode="url" placeholder="https://" value={website} onChange={e => draft.set({ website: e.target.value })} /></FormField>
     <FormField label="Description" optional description="Shown on the studio's page in the library."><textarea className="rs-pm-textarea" rows={5} value={description} onChange={e => draft.set({ description: e.target.value })} /></FormField>
@@ -241,13 +242,10 @@ function MergePair({ studio, other, reason, onMerged, onCancel }) {
   return <div className="rs-pm-pair">
     {reason && <p className="rs-pm-reason">{reason}</p>}
     <div className="rs-pm-pair-grid">{side('self', self)}<Combine size={18} aria-hidden="true" />{side('other', other)}</div>
-    {keep && <div className="rs-pm-confirm">
-      <p>Merge <strong>{removed.name}</strong> into <strong>{survivor.name}</strong>? Its videos, series and provider matches move over, {removed.name} becomes an alias, and the NFO files of those videos are rewritten. This can’t be undone.</p>
-      <div>
-        <Button size="sm" disabled={busy} onClick={confirm}>{busy ? 'Merging…' : 'Merge studios'}</Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => setKeep(null)}>Cancel</Button>
-      </div>
-    </div>}
+    <ConfirmDialog open={!!keep} onCancel={() => setKeep(null)} busy={busy} onConfirm={confirm}
+      title={keep ? `Merge ${removed.name} into ${survivor.name}?` : ''}
+      description={keep ? `Its videos, series and provider matches move over, ${removed.name} becomes an alias, and the NFO files of those videos are rewritten. This can’t be undone.` : ''}
+      confirmLabel="Merge studios" busyLabel="Merging…" />
     {!keep && onCancel && <button type="button" className="rs-pm-link" onClick={onCancel}>Choose another studio</button>}
   </div>;
 }
@@ -344,29 +342,27 @@ export default function StudioSettings({ studioId, open, onOpenChange, onChanged
   const draft = useDetailsDraft(studio, studioFields);
   const [requestOpenChange, discardPrompt] = useCloseGuard(draft.dirty, onOpenChange, draft.reset);
 
-  return <Dialog open={open} onOpenChange={requestOpenChange}>
-    <DialogContent size="xl" className="rs-pm is-studio">
-      <DialogHeader><EditorHeading kind="Studio" name={studio?.name} facts={[studio && titleCount(studio.mediaCount)]} libraryPath={studio && `/studios/${studio.id}`} /></DialogHeader>
-      <DialogBody>
-        {!studio && <p className="rs-pm-muted">Loading…</p>}
-        {studio && <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="details">Details{draft.dirty && <span className="rs-pm-dirty" aria-label="Unsaved changes" />}</TabsTrigger>
-            <TabsTrigger value="match">Metadata Providers</TabsTrigger>
-            <TabsTrigger value="logo">Logo</TabsTrigger>
-            <TabsTrigger value="videos">Videos</TabsTrigger>
-            <TabsTrigger value="merge">Duplicates &amp; merge</TabsTrigger>
-          </TabsList>
-          <div className="rs-pm-panel">
-            <TabsContent value="details"><DetailsTab key={studio.id} studio={studio} draft={draft} onSaved={changed} onDeleted={() => { onOpenChange(false); onChanged?.(); onDeleted?.(); }} /></TabsContent>
-            <TabsContent value="match"><PerformerMatch kind="studio" performer={studio} onUpdated={changed} imageUrl={studioImageUrl} searchRemote={searchStudioProviders} matchRemote={matchStudioProvider} loadJob={getStudioMatchJob} imageField="logoImageId" unmatchRemote={unmatchStudioProvider} allowMarkWrong={false} /></TabsContent>
-            <TabsContent value="logo"><LogoTab studio={studio} onChanged={changed} /></TabsContent>
-            <TabsContent value="videos"><VideosTab studio={studio} onChanged={changed} /></TabsContent>
-            <TabsContent value="merge"><MergeTab studio={studio} onMerged={merged} /></TabsContent>
-          </div>
-        </Tabs>}
-      </DialogBody>
-    </DialogContent>
-    {discardPrompt}
-  </Dialog>;
+  const links = studio?.links || [];
+  return <EditorFrame open={open} onOpenChange={requestOpenChange} loading={!studio} kind="Studio" name={studio?.name}
+    art={studio?.logoImageId ? studioImageUrl(studio.id, studio.logoImageId) : null} artShape="logo"
+    chips={[links.length ? { label: `Linked · ${links.map(l => l.provider).join(', ')}`, tone: 'ok' } : null]}
+    facts={studio ? [titleCount(studio.mediaCount)] : []}
+    libraryPath={studio && `/studios/${studio.id}`}
+    sections={[
+      { id: 'details', label: 'Details', dirty: draft.dirty },
+      { id: 'match', label: 'Metadata providers' },
+      { id: 'logo', label: 'Logo' },
+      { id: 'videos', label: 'Videos', count: studio?.mediaCount },
+      { id: 'merge', label: 'Duplicates & merge' },
+    ]}
+    tab={tab} onTab={setTab} dirty={draft.dirty} invalid={!draft.value?.name?.trim()} formId="editor-details-studio" onDiscard={draft.reset}
+    after={discardPrompt}>
+    {studio && <>
+      <TabsContent value="details"><DetailsTab key={studio.id} studio={studio} draft={draft} onSaved={changed} onDeleted={() => { onOpenChange(false); onChanged?.(); onDeleted?.(); }} /></TabsContent>
+      <TabsContent value="match"><PerformerMatch kind="studio" performer={studio} onUpdated={changed} imageUrl={studioImageUrl} searchRemote={searchStudioProviders} matchRemote={matchStudioProvider} loadJob={getStudioMatchJob} imageField="logoImageId" unmatchRemote={unmatchStudioProvider} allowMarkWrong={false} /></TabsContent>
+      <TabsContent value="logo"><LogoTab studio={studio} onChanged={changed} /></TabsContent>
+      <TabsContent value="videos"><VideosTab studio={studio} onChanged={changed} /></TabsContent>
+      <TabsContent value="merge"><MergeTab studio={studio} onMerged={merged} /></TabsContent>
+    </>}
+  </EditorFrame>;
 }

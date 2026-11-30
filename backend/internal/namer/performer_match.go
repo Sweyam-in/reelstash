@@ -129,6 +129,7 @@ func (e *Engine) SyncPerformers(ctx context.Context, jobID int64, retryUnresolve
 		var candidates []provider.PerformerResult
 		var firstErr error
 		failed := 0
+		gone := false
 		for _, p := range providers {
 			hits, err := p.SearchPerformers(ctx, item.name)
 			if err != nil {
@@ -155,6 +156,16 @@ func (e *Engine) SyncPerformers(ctx context.Context, jobID int64, retryUnresolve
 				continue
 			}
 			if _, err := e.applyPerformer(ctx, item.id, *match); err != nil {
+				if isGone(err) {
+					gone = true
+					break
+				}
+				if isLinkConflict(err) {
+					// Another local performer (likely a duplicate) already holds this
+					// record: offer it for a manual choice instead of failing the job.
+					candidates = append(candidates, *match)
+					continue
+				}
 				return result, err
 			}
 			linked++
@@ -163,6 +174,8 @@ func (e *Engine) SyncPerformers(ctx context.Context, jobID int64, retryUnresolve
 			}
 		}
 		switch {
+		case gone:
+			// Deleted or merged since the job started; nothing left to match.
 		case linked > 0:
 			result.Matched++
 		case len(candidates) > 0:
@@ -173,7 +186,7 @@ func (e *Engine) SyncPerformers(ctx context.Context, jobID int64, retryUnresolve
 		case failed == len(providers) && firstErr != nil:
 			return result, firstErr
 		default:
-			if err := e.markPerformerNoMatch(ctx, item.id); err != nil {
+			if err := e.markPerformerNoMatch(ctx, item.id); err != nil && !isGone(err) {
 				return result, err
 			}
 			result.NoMatch++
@@ -288,7 +301,7 @@ func (e *Engine) applyPerformer(ctx context.Context, performerID int64, remote p
 		SELECT remote_metadata, (SELECT COUNT(*) FROM match_link WHERE kind = 'performer' AND entity_id = $1 AND provider <> $2)
 		FROM performer WHERE id = $1
 	`, performerID, remote.Ref.Provider).Scan(&oldRaw, &otherLinks); err != nil {
-		return "", fmt.Errorf("performer not found")
+		return "", notFound(err, "performer")
 	}
 	if otherLinks > 0 && len(oldRaw) > 0 {
 		var old storedPerformerMetadata
@@ -443,7 +456,7 @@ func (e *Engine) markPerformerNoMatch(ctx context.Context, performerID int64) er
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("performer not found")
+		return goneError{"performer"}
 	}
 	return nil
 }

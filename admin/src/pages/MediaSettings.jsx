@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogBody, DialogContent, DialogHeader, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger,
   FormField, Input, SegmentedControl, Tabs, TabsContent, TabsList, TabsTrigger, useToast,
 } from '@spatika/react';
-import { ArrowDown, ArrowUp, Film, ImageUp, ChevronDown, Minus, Plus, RefreshCw, Search, Sparkles, Trash2, Unlink, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Film, Maximize2, ImageUp, ChevronDown, Minus, Plus, RefreshCw, Search, Sparkles, Trash2, Unlink, X } from 'lucide-react';
 import {
   artworkUrl, deleteMediaItem, deleteMediaPoster, deleteMediaBackdrop, mediaFrameUrl, requestPreview, setPosterFromFrame, setBackdropFromFrame, uploadMediaPoster, uploadMediaBackdrop, getCategories, getMediaItem, getMediaMatchState, getMediaLinkedRecords, getProviders, linkMediaProvider, getPerformers, getSeries, getStudios, performerImageUrl, setMediaReel, setMediaSeries, studioImageUrl, matchMediaProvider, searchMediaProviders, unmatchMediaProvider, updateMediaMetadata,
 } from '../api';
-import { EditorHeading } from './EditorHeading';
-import { ChipEditor } from './editorParts';
+import { mediaHref } from '../appLinks';
+import { useConfirm } from '../console/components/Confirm';
+import { ChipEditor, ConfirmDialog } from './editorParts';
 import { SearchCombobox, Thumb } from '../components/SearchCombobox';
 import { VideosTab as SeriesVideos } from './SeriesSettings';
 import MediaTracksTab from './MediaTracksTab';
@@ -146,7 +147,9 @@ function MatchTab({ item, onMatched }) {
   const alreadyLinked = links.length > 0;
 
   const [pending, setPending] = useState(null); // candidate awaiting confirmation
-  const keeping = alreadyLinked && merge;
+  // Merging only applies when adding a different provider; another record from a linked provider replaces.
+  const mergesWith = candidate => !!candidate && alreadyLinked && merge && !links.some(l => l.provider === candidate.provider);
+  const keeping = mergesWith(pending);
 
   async function apply() {
     const candidate = pending;
@@ -200,7 +203,7 @@ function MatchTab({ item, onMatched }) {
           {!!candidate.performers?.length && <small>{candidate.performers.slice(0, 5).join(', ')}</small>}
         </span>
         <span className="rs-match-actions">
-          <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setPending(candidate)}>{alreadyLinked && merge ? 'Add details' : 'Use this match'}</button>
+          <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setPending(candidate)}>{mergesWith(candidate) ? 'Add details' : 'Use this match'}</button>
           {matched && !links.some(l => l.provider === candidate.provider) && <button type="button" className="rs-button rs-button-outline" disabled={busy} title="Link this record without changing the file or the title’s details" onClick={() => linkOnly(candidate)}>Link only</button>}
         </span>
       </div>;
@@ -226,7 +229,7 @@ function MatchTab({ item, onMatched }) {
       {results.map(renderCandidate)}
     </div>}
     {state?.status === 'rejected' && <p className="rs-pm-muted">Marked as a wrong match. Automatic matching skips this title.</p>}
-    {matched && removing === null && (links.length
+    {matched && (links.length
       ? <ul className="rs-match-links">{links.map(link => {
         const rec = records[`${link.provider}:${link.externalId}`];
         return <li key={link.provider} className={rec?.title ? 'rs-match-linked' : undefined}>
@@ -245,19 +248,18 @@ function MatchTab({ item, onMatched }) {
           <span><>Matched from its <strong>NFO file</strong>, not linked to any provider. Search below and choose <strong>Link only</strong> to link it without changing anything.</></span>
           <button type="button" className="rs-button rs-button-danger" onClick={() => { setMarkWrong(true); setRemoving(''); }}><Unlink size={15} /> Remove match</button>
         </li></ul>)}
-    {state?.status === 'rejected' && removing === null && <button type="button" className="rs-button rs-button-danger" onClick={() => setRemoving('')}><Unlink size={15} /> Clear the wrong-match flag</button>}
-    {removing !== null && <div className="rs-pm-confirm">
-      <p>{!matched
+    {state?.status === 'rejected' && <button type="button" className="rs-button rs-button-danger" onClick={() => setRemoving('')}><Unlink size={15} /> Clear the wrong-match flag</button>}
+    <ConfirmDialog open={removing !== null} onCancel={() => setRemoving(null)} busy={busy} onConfirm={matched ? () => unmatch(removing) : clearFlag}
+      tone={matched ? 'danger' : undefined}
+      title={!matched ? 'Clear the wrong-match flag?' : removing ? `Unlink ${providerName(removing)}?` : 'Remove the match?'}
+      description={!matched
         ? 'The title stays as it is. Automatic matching may pick it up again.'
         : isLast
           ? 'This clears the matched title, studio, description, date, performers, categories and poster, and puts the title back to its file name. The file keeps its current name, and its NFO is set aside (not deleted).'
-          : `Only the ${providerName(removing)} link is removed. The title keeps its current details because it is still linked to another provider.`}</p>
+          : `Only the ${providerName(removing)} link is removed. The title keeps its current details because it is still linked to another provider.`}
+      confirmLabel={matched ? (removing ? `Unlink ${providerName(removing)}` : 'Remove match') : 'Clear flag'} busyLabel="Removing…">
       {matched && <label className="rs-pm-check"><input type="checkbox" checked={markWrong} onChange={e => setMarkWrong(e.target.checked)} /> Mark as a wrong match, so automatic jobs never match this record again</label>}
-      <div>
-        <button type="button" className="rs-button rs-button-primary" disabled={busy} onClick={matched ? () => unmatch(removing) : clearFlag}>{busy ? 'Removing…' : matched ? (removing ? `Unlink ${providerName(removing)}` : 'Remove match') : 'Clear flag'}</button>
-        <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setRemoving(null)}>Cancel</button>
-      </div>
-    </div>}
+    </ConfirmDialog>
     {alreadyLinked && <label className="rs-pm-check"><input type="checkbox" checked={merge} onChange={e => setMerge(e.target.checked)} /> Keep this title’s current details and only fill in what is missing</label>}
     <AlertDialog open={!!pending} onOpenChange={next => { if (!next) setPending(null); }}>
       <AlertDialogContent>
@@ -452,10 +454,20 @@ function FileTab({ item, canDelete, onDeleted }) {
 
 function DeleteTab({ item, onDeleted }) {
   const { toast } = useToast();
-  const [confirming, setConfirming] = useState(false);
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
+  const fileWord = item.files?.length > 1 ? 'files' : 'file';
 
   async function remove() {
+    const ok = await confirm({
+      title: `Delete “${item.title}”?`,
+      consequence: `Its video ${fileWord} and NFO are deleted from disk and the title is removed from the library.`,
+      affects: item.files?.length > 1 ? `${item.files.length} files` : item.files?.[0]?.relativePath || item.title,
+      reversible: false,
+      confirmLabel: 'Delete permanently',
+      tone: 'danger',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteMediaItem(item.id);
@@ -468,16 +480,8 @@ function DeleteTab({ item, onDeleted }) {
   }
 
   return <div className="rs-pm-merge">
-    <p className="rs-pm-muted">Permanently deletes this title’s video file{item.files?.length > 1 ? 's' : ''} and NFO from disk and removes it from the library. This can’t be undone.</p>
-    {!confirming
-      ? <button type="button" className="rs-button rs-button-danger" onClick={() => setConfirming(true)}><Trash2 size={15} /> Delete video</button>
-      : <div className="rs-pm-confirm">
-        <p>Delete “{item.title}” for good? Its files are removed from disk.</p>
-        <div>
-          <button type="button" className="rs-button rs-button-danger" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : 'Yes, delete permanently'}</button>
-          <button type="button" className="rs-button rs-button-outline" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
-        </div>
-      </div>}
+    <p className="rs-pm-muted">Permanently deletes this title’s video {fileWord} and NFO from disk and removes it from the library. This can’t be undone.</p>
+    <button type="button" className="rs-button rs-button-danger" disabled={busy} onClick={remove}><Trash2 size={15} /> {busy ? 'Deleting…' : 'Delete video'}</button>
   </div>;
 }
 
@@ -720,7 +724,9 @@ function dirtyFields(form) {
  * header's Save button; every save writes the database and the title's NFO files.
  * `onChanged` fires after an edit so the page behind can refresh.
  */
-export default function MediaSettings({ mediaItemId, open, onOpenChange, onChanged, canDelete, onDeleted, initialTab = 'details' }) {
+// `docked` renders the editor as a pane beside a list instead of a dialog; the parent asks before
+// switching titles while `onDirtyChange` reports unsaved edits.
+export default function MediaSettings({ mediaItemId, open, onOpenChange, onChanged, canDelete, onDeleted, initialTab = 'details', docked = false, onDirtyChange, onPrev, onNext, onExpand }) {
   const { toast } = useToast();
   const [item, setItem] = useState(null);
   // `base` is the saved state the draft was built from, so a reload (after a poster or match change) keeps edits.
@@ -784,34 +790,62 @@ export default function MediaSettings({ mediaItemId, open, onOpenChange, onChang
     }
   }
 
+  const isDirty = dirty.length > 0;
+  useEffect(() => { onDirtyChange?.(isDirty); }, [isDirty]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function requestOpenChange(next) {
     if (!next && dirty.length) setConfirmClose(true);
     else onOpenChange(next);
   }
 
-  const edited = key => dirty.includes(key) ? <span className="rs-pm-dirty" aria-label="Unsaved changes" /> : null;
 
-  return <Dialog open={open} onOpenChange={requestOpenChange}>
-    <DialogContent size="xl" className="rs-pm">
-      <DialogHeader className="rs-pm-header">
-        <EditorHeading kind="Video" name={item?.title} facts={[item?.studioName, item?.releaseDate?.slice(0, 4), item?.seriesName && `${item.seriesName}${item.seriesPosition ? ` #${item.seriesPosition}` : ''}`]} libraryPath={item && `/library/${item.id}`} />
-        {form && <Button disabled={!canSave} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}
-      </DialogHeader>
-      <DialogBody>
-        {!item && <p className="rs-pm-muted">Loading…</p>}
-        {item && form && <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="details">Details{(edited('title') || edited('description') || edited('releaseDate') || edited('categories'))}</TabsTrigger>
-            <TabsTrigger value="poster">Poster &amp; backdrop</TabsTrigger>
-            <TabsTrigger value="performers">Performers{edited('cast')}</TabsTrigger>
-            <TabsTrigger value="studio">Studio{edited('studio')}</TabsTrigger>
-            <TabsTrigger value="series">Series</TabsTrigger>
-            <TabsTrigger value="reel">Reel</TabsTrigger>
-            <TabsTrigger value="match">Match</TabsTrigger>
-            <TabsTrigger value="tracks">Audio &amp; subtitles</TabsTrigger>
-            <TabsTrigger value="file">File</TabsTrigger>
-          </TabsList>
-          <div className="rs-pm-panel">
+  const Shell = docked ? DockedShell : DialogShell;
+  const file = item?.files?.[0];
+  const Title = docked ? 'h2' : DialogTitle;
+  // The board's sections: a rail in the full editor, short underlined tabs when docked.
+  const sections = [
+    ['details', 'Details', 'Details', ['title', 'description', 'releaseDate', 'categories']],
+    ['poster', 'Poster & backdrop', 'Artwork'],
+    ['performers', 'People', 'People', ['cast'], form?.draft.cast?.length],
+    ['studio', 'Studio', 'Studio', ['studio']],
+    ['series', 'Series', 'Series'],
+    ['reel', 'Reel', 'Reel'],
+    ['match', 'Match', 'Match'],
+    ['tracks', 'Audio & subtitles', 'Tracks'],
+    ['file', 'File', 'File'],
+  ];
+  return <Shell open={open} onOpenChange={requestOpenChange} title={item?.title}>
+      <Shell.Header className="rs-ed-head">
+        <span className="rs-ed-poster">{item && <img src={artworkUrl(item.id, 'poster', item.posterImageId)} alt="" onError={e => { e.currentTarget.style.display = 'none'; }} />}</span>
+        <div className="rs-ed-title">
+          <div className="rs-ed-title__line">
+            <Title className="rs-ed-name">{item?.title || 'Loading…'}</Title>
+            {item?.releaseDate && <span className="console-muted">{item.releaseDate.slice(0, 4)}</span>}
+            {item?.studioName && <span className="booth-chip booth-chip--o">{item.studioName}</span>}
+            {item?.seriesName && <span className="booth-chip booth-chip--o">{item.seriesName}{item.seriesPosition ? ` #${item.seriesPosition}` : ''}</span>}
+          </div>
+          {file && <span className="console-mono console-muted rs-ed-path" title={file.relativePath}>{file.relativePath || file.fileName}</span>}
+          {!docked && <DialogDescription className="console-sr-only">Edit this title’s details, artwork, people and file.</DialogDescription>}
+        </div>
+        {item && !docked && <Button size="sm" variant="outline" asChild><a href={mediaHref(`/library/${item.id}`)} target="_blank" rel="noopener">Open in library</a></Button>}
+        {onPrev && <Button variant="ghost" size="icon-sm" aria-label="Previous title" title="Previous title" onClick={onPrev}>{docked ? <ArrowUp size={16} /> : <ChevronLeft size={16} />}</Button>}
+        {onNext && <Button variant="ghost" size="icon-sm" aria-label="Next title" title="Next title" onClick={onNext}>{docked ? <ArrowDown size={16} /> : <ChevronRight size={16} />}</Button>}
+        {docked && onExpand && <Button variant="ghost" size="icon-sm" aria-label="Open full screen" title="Open full screen" onClick={onExpand}><Maximize2 size={15} /></Button>}
+        <Button variant="ghost" size="icon-sm" aria-label="Close editor" onClick={() => requestOpenChange(false)}><X size={16} /></Button>
+      </Shell.Header>
+      <Shell.Body className="rs-ed-wrap">
+        {!item && <p className="rs-pm-muted rs-ed-loading">Loading…</p>}
+        {item && form && <Tabs value={tab} onValueChange={setTab} orientation={docked ? 'horizontal' : 'vertical'} className={docked ? 'rs-ed rs-ed--docked' : 'rs-ed'}>
+          <div className="rs-ed-rail">
+            <TabsList aria-label="Editor sections">
+              {sections.map(([id, label, short, keys, count]) => {
+                const changed = (keys || []).some(k => dirty.includes(k));
+                return <TabsTrigger key={id} value={id}>{docked ? short : label}{changed ? <span className="rs-ed-dot" aria-label="Unsaved changes" /> : count ? <span className="rs-ed-ct">{count}</span> : null}</TabsTrigger>;
+              })}
+            </TabsList>
+            {!docked && <p className="rs-ed-rail__note">Edits write to the NFO file beside the video.</p>}
+          </div>
+          <div className="rs-pm-panel rs-ed-body">
             <TabsContent value="details"><DetailsTab draft={form.draft} update={update} onSubmit={save} files={item.files} /></TabsContent>
             <TabsContent value="poster"><PosterTab item={item} onChanged={changed} /></TabsContent>
             <TabsContent value="performers"><PerformersTab draft={form.draft} update={update} /></TabsContent>
@@ -823,8 +857,13 @@ export default function MediaSettings({ mediaItemId, open, onOpenChange, onChang
             <TabsContent value="file"><FileTab item={item} canDelete={canDelete} onDeleted={onDeleted} /></TabsContent>
           </div>
         </Tabs>}
-      </DialogBody>
-    </DialogContent>
+      </Shell.Body>
+      {form && <div className="booth-savebar rs-pm-dock-save rs-ed-save">
+        {dirty.length > 0 ? <span className="booth-chip" data-tone="sig">{dirty.length === 1 ? '1 change' : `${dirty.length} changes`}</span> : <span className="console-muted console-small">No changes</span>}
+        <span className="booth-sp" />
+        <Button variant="ghost" disabled={!dirty.length || saving} onClick={() => setForm(prev => ({ ...prev, draft: prev.base }))}>Discard</Button>
+        <Button disabled={!canSave} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
+      </div>}
     <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -837,5 +876,24 @@ export default function MediaSettings({ mediaItemId, open, onOpenChange, onChang
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  </Shell>;
+}
+
+// The two ways the editor is shown. Both take the same header and body.
+// Children are the header, the body and the discard-changes alert; the alert sits outside the dialog content.
+function DialogShell({ open, onOpenChange, children }) {
+  const parts = React.Children.toArray(children);
+  const alert = parts.pop();
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent size="xl" className="rs-pm rs-ed-dialog">{parts}</DialogContent>
+    {alert}
   </Dialog>;
 }
+function DockedShell({ title, children }) {
+  return <section className="rs-pm rs-pm--docked" aria-label={title ? `Edit ${title}` : 'Edit title'}>{children}</section>;
+}
+const Passthrough = Tag => function ShellPart({ className, children }) { return <Tag className={className}>{children}</Tag>; };
+DialogShell.Header = Passthrough('header');
+DialogShell.Body = Passthrough('div');
+DockedShell.Header = Passthrough('header');
+DockedShell.Body = Passthrough('div');

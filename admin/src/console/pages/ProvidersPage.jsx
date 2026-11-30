@@ -3,13 +3,28 @@ import { Link } from 'react-router-dom';
 import { Button, Checkbox, Input, Switch } from '@spatika/react';
 import { ArrowDown, ArrowUp, Building2, Clapperboard, Film, Link2, Lock, Plus, Users } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@spatika/react';
-import { addExternalProvider, getAdminProviders, getLibraries, getSubtitleProvider, saveProviderOrder, setExternalProviderEnabled, startLinkRecovery, updateLibrary } from '../../api';
-import { EmptyState, ErrorState, Field, FormDialog, MoreMenu, PageHeader, PageStack, Panel, SettingsGroup, SettingsRow, SkeletonRows, Status, Tag, rowActivation, useConfirm } from '../components';
+import { addExternalProvider, getAdminProviders, getDownloads, getLibraries, getPlugins, getSubtitleProvider, getWebhooks, saveProviderOrder, setExternalProviderEnabled, startLinkRecovery, updateLibrary } from '../../api';
+import { EmptyState, ErrorState, Field, FormDialog, MetricStrip, MoreMenu, PageHeader, PageStack, Panel, SettingsGroup, SettingsRow, SkeletonRows, Status, Tag, rowActivation, useConfirm } from '../components';
 import { describeError } from '../lib/errors';
 import { useNotify } from '../lib/notify';
 import { useResource } from '../lib/useResource';
 import { useUrlState } from '../lib/useUrlState';
 import { ProviderDrawer, providerStatus } from './providers/ProviderDrawer';
+
+// Everything ReelStash talks to, on one line: each tile opens where that connection is set up.
+export function connectionTiles({ providers, subtitle, plugins, webhooks, downloads }) {
+  const live = (providers || []).filter(p => p.enabled && !p.switchedOff);
+  const running = (plugins || []).filter(p => p.status === 'running').length;
+  const broken = (plugins || []).filter(p => p.status === 'failed' || p.status === 'needs-config').length;
+  const hooksOn = (webhooks || []).filter(h => h.enabled).length;
+  return [
+    { label: 'Metadata', value: providers ? `${live.length} of ${providers.length}` : '—', detail: live.length ? live.map(p => p.name).join(', ') : 'No source connected yet', tone: providers && !live.length ? 'warn' : undefined },
+    { label: 'Subtitles', value: !subtitle ? '—' : subtitle.canDownload ? 'Connected' : subtitle.enabled ? 'Search only' : 'Off', detail: subtitle?.name, tone: subtitle?.enabled && !subtitle.canDownload ? 'warn' : undefined },
+    { label: 'Plugins', value: plugins ? `${running} running` : '—', detail: broken ? `${broken} need attention` : plugins?.length ? `${plugins.length} installed` : 'None installed', tone: broken ? 'warn' : undefined, to: '/admin/plugins' },
+    { label: 'Webhooks', value: webhooks ? `${hooksOn} on` : '—', detail: webhooks?.length ? `of ${webhooks.length}` : 'None yet', to: '/admin/notifications' },
+    { label: 'qBittorrent', value: !downloads ? '—' : downloads.connected ? 'Connected' : downloads.configured ? 'Not reachable' : 'Not set up', detail: downloads?.error || (downloads?.connected ? 'Arrivals land in your libraries' : 'Download from ReelStash'), tone: downloads?.configured && !downloads.connected ? 'danger' : undefined, href: '/downloads/settings' },
+  ];
+}
 
 const KIND_LABEL = { media: 'titles', performer: 'performers', studio: 'studios' };
 
@@ -71,6 +86,11 @@ export function ProvidersPage() {
   const data = useResource(() => getAdminProviders(), []);
   const libs = useResource(() => getLibraries().then(r => r.items || []), []);
   const subtitle = useResource(() => getSubtitleProvider(), []);
+  const others = useResource(() => Promise.all([
+    getPlugins().then(r => r.items || []).catch(() => null),
+    getWebhooks().then(r => r.items || []).catch(() => null),
+    getDownloads().catch(() => null),
+  ]), []);
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const reloadAll = () => { data.reload(); libs.reload(); subtitle.reload(); };
@@ -117,8 +137,9 @@ export function ProvidersPage() {
   const subStatus = sub ? (sub.canDownload ? { label: 'Connected', tone: 'ok' } : sub.enabled ? { label: 'Search only', tone: 'warn' } : { label: 'Not configured', tone: 'neutral' }) : null;
 
   return <PageStack>
-    <PageHeader title="Providers" subtitle="Where ReelStash looks up metadata and subtitles, which libraries use which, and what it may apply without you."
+    <PageHeader title="Connections" subtitle="Everything ReelStash talks to: metadata and subtitle sources, plugins, webhooks and qBittorrent. Below, which libraries use which source and what may be applied without you."
       actions={<><Button onClick={() => setAdding(true)} leadingIcon={<Plus size={14} />}>Add plugin</Button><MoreMenu items={[{ label: 'Find provider links…', icon: Link2, disabled: !items.some(p => p.enabled), onSelect: recover }]} /></>} />
+    <MetricStrip label="Connections" loading={others.loading && !others.data} items={connectionTiles({ providers: data.data ? items : null, subtitle: subtitle.data, plugins: others.data?.[0], webhooks: others.data?.[1], downloads: others.data?.[2] })} />
     <Panel title="Metadata providers" bodyless>
       {data.error && !data.data ? <ErrorState title="Couldn't load providers" error={data.error} onRetry={data.reload} />
         : data.loading ? <SkeletonRows rows={3} />

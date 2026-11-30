@@ -81,7 +81,7 @@ export function DuplicatesPage() {
 
   const list = groups.data || [];
   return <PageStack>
-    <PageHeader title="Duplicates" subtitle="Library scans skip this. Start a duplicate scan to find exact copies, keep the best one, and move the others to a trash folder on the same disk."
+    <PageHeader title="Duplicates" back={{ to: "/admin/review", label: "Review" }} subtitle="Library scans skip this. Start a duplicate scan to find exact copies, keep the best one, and move the others to a trash folder on the same disk."
       actions={running ? <Button variant="outline" onClick={stop} leadingIcon={<CircleStop size={14} />}>Stop scan</Button> : <Button onClick={start} disabled={starting} leadingIcon={<Copy size={14} />}>Find duplicates</Button>} />
     {scan && <div className="console-banner" data-tone={scan.status === 'FAILED' ? 'crit' : undefined} role="status">
       <Status tone={running ? 'accent' : scan.status === 'FAILED' ? 'crit' : 'neutral'} pulse={running}>{running ? 'Running' : scan.status === 'COMPLETED' ? 'Finished' : scan.status === 'FAILED' ? 'Failed' : 'Stopped'}</Status>

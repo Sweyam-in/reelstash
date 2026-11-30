@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"reelstash/backend/internal/provider"
@@ -83,7 +84,39 @@ func upsertLink(ctx context.Context, db execer, kind provider.Kind, entityID int
 func wrapLinkConflict(err error, noun string) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return fmt.Errorf("that record is already matched to another %s", noun)
+		return linkConflictError{noun}
+	}
+	return err
+}
+
+// linkConflictError: the provider record is already linked to another local
+// performer or studio (usually a duplicate of this one).
+type linkConflictError struct{ noun string }
+
+func (e linkConflictError) Error() string {
+	return fmt.Sprintf("that record is already matched to another %s", e.noun)
+}
+
+func isLinkConflict(err error) bool {
+	var c linkConflictError
+	return errors.As(err, &c)
+}
+
+// goneError: the performer or studio was deleted (merged, cleaned up) after a
+// sync job queued it.
+type goneError struct{ noun string }
+
+func (e goneError) Error() string { return e.noun + " not found" }
+
+func isGone(err error) bool {
+	var g goneError
+	return errors.As(err, &g)
+}
+
+// notFound maps a missing row to goneError and passes other errors through.
+func notFound(err error, noun string) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return goneError{noun}
 	}
 	return err
 }

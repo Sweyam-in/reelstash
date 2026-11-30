@@ -56,7 +56,7 @@ function ScheduleDialog({ open, onOpenChange, libraries, timezone, onSaved }) {
   </FormDialog>;
 }
 
-function WatchStatus({ library }) {
+export function WatchStatus({ library }) {
   if (!library.watchEnabled) return <Status tone="neutral">Off</Status>;
   const watch = library.watch;
   if (watch?.watching) return <span title={watch.lastEventAt ? `Last change seen ${timeAgo(watch.lastEventAt)}` : 'No changes seen yet'}><Status tone="ok">Watching {watch.directories.toLocaleString()} {watch.directories === 1 ? 'folder' : 'folders'}</Status></span>;

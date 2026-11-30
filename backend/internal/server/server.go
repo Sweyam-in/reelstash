@@ -169,6 +169,7 @@ func Run(role httpapi.Role) {
 		log.Printf("plugin bundles are switched off (REELSTASH_PLUGIN_BUNDLES=false)")
 	}
 	namerEngine := namer.New(db, providers, sc, cfg.RenameTemplate, cfg.PosterDir)
+	go namerEngine.PruneLinkedSuggestions(context.WithoutCancel(ctx))
 	sc.Matcher = namerMatcher{namerEngine}
 
 	opts := []httpapi.Option{

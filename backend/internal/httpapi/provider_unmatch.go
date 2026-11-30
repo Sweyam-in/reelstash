@@ -387,6 +387,8 @@ func (a *API) unmatchMedia(w http.ResponseWriter, r *http.Request) {
 			match_status = $3, poster_image_id = CASE WHEN $4::boolean THEN poster_image_id ELSE NULL END, updated_at = now()
 			WHERE id = $1`, []any{id, title, status, posterKept}},
 		{`DELETE FROM nfo_metadata WHERE media_file_id IN (SELECT id FROM media_file WHERE media_item_id = $1)`, []any{id}},
+		// The kept edits belonged to the removed match; leaving them would pull the old values into the next one.
+		{`DELETE FROM media_item_field_lock WHERE media_item_id = $1`, []any{id}},
 	}
 	for _, step := range steps {
 		if _, err := tx.Exec(ctx, step.sql, step.args...); err != nil {
