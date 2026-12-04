@@ -125,6 +125,11 @@ describe('Login', () => {
     expect(window.location.search).toBe('?keep=1');
   });
 
+  it('links to the product page from the footer', async () => {
+    renderApp(<Login onLoginSuccess={() => {}} />);
+    expect(await screen.findByRole('link', { name: 'ReelStash by Sweyam' })).toHaveAttribute('href', 'https://sweyam.com/products/reelstash/');
+  });
+
   it('uses the supplied app name', async () => {
     renderApp(<Login onLoginSuccess={() => {}} appName="ReelStash Admin" />);
     expect(await screen.findByText('ReelStash Admin')).toBeInTheDocument();

@@ -92,7 +92,7 @@ export function DiskDetailPage() {
         <MoreMenu items={[
           { label: 'Edit…', icon: Pencil, onSelect: () => setEditing(true) },
           { label: 'Organize files…', icon: WandSparkles, onSelect: () => navigate('/admin/organizer') },
-          { label: 'Browse files', icon: FolderOpen, onSelect: () => window.location.assign(`/files/${id}`) },
+          { label: 'Browse files', icon: FolderOpen, onSelect: () => navigate(`/files/${id}`) },
           'separator',
           { label: 'Delete…', icon: Trash2, danger: true, onSelect: async () => { if (await removeDisk(disk)) navigate('/admin/storage'); } },
         ]} />

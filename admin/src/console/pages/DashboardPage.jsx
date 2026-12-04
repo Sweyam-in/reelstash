@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@spatika/react';
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Copy, Database, Download, HardDrive, Plug, Rocket, Sparkles, WifiOff, Wrench } from 'lucide-react';
-import { cancelJob, getAnalytics, getDownloads, getSetupStatus, getLibraries, getOverview, getStorageLocations, getUsageAnalytics } from '../../api';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Copy, Database, Download, Film, HardDrive, Plug, Rocket, Sparkles, WifiOff, Wrench } from 'lucide-react';
+import { artworkUrl, cancelJob, getAdminVideos, getAnalytics, getDownloads, getSetupStatus, getLibraries, getOverview, getStorageLocations, getUsageAnalytics } from '../../api';
 import { FILTERS } from '../../downloadsModel';
 import { isActive, jobName, jobProgress } from '../../pages/jobKinds';
-import { EmptyState, ErrorState, PageHeader, PageStack, Panel, SkeletonRows, Status } from '../components';
-import { formatBytes, formatHours, formatNumber, isLowSpace, plural, timeAgo } from '../lib/format';
+import { EmptyState, ErrorState, PageHeader, Meter, PageStack, Panel, SkeletonRows, Status } from '../components';
+import { formatBytes, formatHours, formatNumber, isLowSpace, plural, timeAgo, usedFraction } from '../lib/format';
 import { useJobs } from '../lib/useJobs';
 import { useNotify } from '../lib/notify';
 import { useResource } from '../lib/useResource';
@@ -82,7 +82,7 @@ function Inbox({ items: all, loading }) {
     setSnoozed(next);
     try { localStorage.setItem(SNOOZE_KEY, JSON.stringify(next)); } catch { /* convenience only */ }
   }
-  const go = item => (item.href ? window.location.assign(item.href) : navigate(item.to));
+  const go = item => navigate(item.href || item.to);
   return <section className="console-panel" aria-label="Inbox">
     <div className="console-table-toolbar">
       <div className="booth-seg" role="radiogroup" aria-label="Filter inbox">
@@ -96,15 +96,16 @@ function Inbox({ items: all, loading }) {
         : <ul className="console-attention booth-inbox">
           {items.map(item => {
             const [kind, chip] = kindOf(item);
+            const Icon = item.icon;
             return <li key={item.key} data-tone={item.tone}>
-              <span className="console-attention__sev" data-tone={chip === 'sig' ? 'live' : item.tone} aria-hidden="true" />
+              <span className="booth-inbox__icon" data-tone={chip} aria-hidden="true"><Icon size={17} /></span>
               <div className="console-attention__copy">
-                <div className="booth-inbox__head"><span className="booth-chip" data-tone={chip}>{kind}</span><p className="console-attention__title">{item.title}<span className="console-sr-only"> ({item.tone === 'crit' ? 'critical' : item.tone === 'warn' ? 'warning' : 'info'})</span></p></div>
+                <div className="booth-inbox__head"><p className="console-attention__title">{item.title}<span className="console-sr-only"> ({item.tone === 'crit' ? 'critical' : item.tone === 'warn' ? 'warning' : 'info'})</span></p><span className="booth-chip" data-tone={chip}>{kind}</span></div>
                 <p className="console-attention__detail">{item.detail}</p>
-                <div className="booth-inbox__actions">
-                  <Button size="sm" onClick={() => go(item)}>{item.action}</Button>
-                  <Button size="sm" variant="ghost" onClick={() => snooze(item.key)} aria-label={`Snooze ${item.title} for a week`}>Snooze a week</Button>
-                </div>
+              </div>
+              <div className="booth-inbox__actions">
+                <Button size="sm" onClick={() => go(item)}>{item.action}</Button>
+                <Button size="sm" variant="ghost" onClick={() => snooze(item.key)} aria-label={`Snooze ${item.title} for a week`}>Snooze a week</Button>
               </div>
             </li>;
           })}
@@ -114,6 +115,7 @@ function Inbox({ items: all, loading }) {
 
 // Arrivals at a glance: how many are in each stage on the way into a library.
 function Arriving({ downloads, jobs, reviewCount }) {
+  const navigate = useNavigate();
   const configured = !!downloads?.configured;
   const torrents = downloads?.torrents || [];
   const test = id => FILTERS.find(f => f.id === id)?.test || (() => false);
@@ -124,7 +126,7 @@ function Arriving({ downloads, jobs, reviewCount }) {
   return <section className="console-panel" aria-label="Arriving">
     <div className="console-panel__head"><h2 className="console-panel__title">Arriving</h2><a className="console-section__link console-panel__actions" href="/downloads">Arrivals</a></div>
     <div className="console-panel__body booth-arriving">
-      {!configured ? <div className="booth-arriving__empty"><span className="console-muted">Connect qBittorrent to download from here and land files straight in a library.</span><Button size="sm" variant="outline" onClick={() => window.location.assign('/downloads/settings')}>Connect</Button></div>
+      {!configured ? <div className="booth-arriving__empty"><span className="console-muted">Connect qBittorrent to download from here and land files straight in a library.</span><Button size="sm" variant="outline" onClick={() => navigate('/downloads/settings')}>Connect</Button></div>
         : !downloads.connected ? <span className="console-muted">qBittorrent can’t be reached. Downloads show here again once it answers.</span>
           : <>
             <div className="booth-stages">
@@ -153,7 +155,8 @@ export function RunningNow({ jobsApi }) {
       : <ul className="console-rows">{running.slice(0, 5).map(job => {
         const p = jobProgress(job);
         return <li key={job.id} className="console-row">
-          <div className="console-row__main"><span className="console-row__title">{jobName(job)}</span><span className="console-row__meta">{p.label}</span></div>
+          <div className="console-row__main"><span className="console-row__title">{jobName(job)}</span><span className="console-row__meta">{p.label}</span>
+            {p.percent != null && <span className="booth-bar booth-job-bar" data-tone="live" aria-hidden="true"><i style={{ width: `${p.percent}%` }} /></span>}</div>
           {p.percent != null && <span className="console-num console-muted">{p.percent}%</span>}
           <Button size="sm" variant="ghost" onClick={() => stop(job)}>{job.status === 'PENDING' ? 'Cancel' : 'Stop'}</Button>
         </li>;
@@ -161,19 +164,80 @@ export function RunningNow({ jobsApi }) {
   </section>;
 }
 
-function ThisWeek({ analytics, usage, disks, libraries }) {
+// Seven small bars, one a day, oldest first. Decorative: the figure beside it says the same.
+function Spark({ values }) {
+  if (!values.some(v => v > 0)) return null;
+  const max = Math.max(...values);
+  return <span className="booth-spark" aria-hidden="true">{values.map((v, i) => <i key={i} data-empty={!v || undefined} style={{ height: `${v ? Math.max(12, (v / max) * 100) : 6}%` }} />)}</span>;
+}
+
+function Vital({ to, label, value, detail, children, tone }) {
+  return <Link className="booth-vital" to={to} data-tone={tone}>
+    <span className="booth-cap">{label}</span>
+    <span className="booth-vital__row"><b className="booth-vital__value">{value}</b>{children}</span>
+    <span className="booth-vital__detail">{detail}</span>
+  </Link>;
+}
+
+function capacityOf(disks) {
   const sized = disks.filter(d => d.totalCapacity);
-  const capacity = sized.reduce((t, d) => t + d.totalCapacity, 0);
-  const used = sized.reduce((t, d) => t + (d.usedCapacity || 0), 0);
-  const added = (analytics?.itemsAddedByDay || []).slice(-7).reduce((t, d) => t + d.count, 0);
-  return <section className="console-panel" aria-label="This week">
-    <div className="console-panel__head"><h2 className="console-panel__title">This week</h2><Link className="console-section__link console-panel__actions" to="/admin/insights">Insights</Link></div>
-    <div className="console-panel__body"><dl className="booth-dl">
-      <dt>Added</dt><dd className="console-num">{plural(added, 'title')} · {formatNumber(analytics?.totalMediaItems)} in all</dd>
-      <dt>Watched</dt><dd className="console-num">{formatHours(usage?.watch.hours)} by {plural(usage?.users.active ?? 0, 'person', 'people')}</dd>
-      <dt>Storage</dt><dd className="console-num">{capacity ? `${formatBytes(used)} of ${formatBytes(capacity)}` : 'No capacity reported yet'}</dd>
-      <dt>Libraries</dt><dd>{libraries.length} · <Link className="console-link" to="/admin/libraries">manage</Link></dd>
-    </dl></div>
+  return { total: sized.reduce((t, d) => t + d.totalCapacity, 0), used: sized.reduce((t, d) => t + (d.usedCapacity || 0), 0), free: sized.reduce((t, d) => t + (d.availableCapacity || 0), 0) };
+}
+
+// The server at a glance: what it holds, what was watched, how full it is and whether it is well.
+function Vitals({ analytics, usage, disks, libraries, health, running }) {
+  const { total, used, free } = capacityOf(disks);
+  const percent = total ? Math.round((used / total) * 100) : null;
+  const low = disks.some(d => !d.online || isLowSpace(d));
+  const added = usage?.library?.addedItems || 0;
+  return <section className="booth-vitals" aria-label="At a glance">
+    <Vital to="/admin/videos" label="Library" value={formatNumber(analytics?.totalMediaItems)}
+      detail={`${added ? `+${formatNumber(added)} in 7 days` : 'Nothing new in 7 days'} · ${plural(libraries.length, 'library', 'libraries')}`}>
+      <Spark values={(usage?.library?.daily || []).map(d => d.items)} />
+    </Vital>
+    <Vital to="/admin/insights" label="Watched · 7 days" value={usage ? formatHours(usage.watch.hours) : '—'}
+      detail={usage?.users.active ? `by ${plural(usage.users.active, 'person', 'people')}` : 'Nobody has watched yet'}>
+      <Spark values={(usage?.watch.daily || []).map(d => d.hours)} />
+    </Vital>
+    <Vital to="/admin/storage" label="Storage" value={percent == null ? '—' : `${percent}%`} tone={low ? 'warn' : undefined}
+      detail={total ? `${formatBytes(free)} free of ${formatBytes(total)}` : 'No capacity reported yet'}>
+      {percent != null && <span className="booth-bar" data-tone={low ? 'warn' : undefined} aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>}
+    </Vital>
+    <Vital to="/admin/system" label="System" tone={health.tone === 'neutral' ? undefined : health.tone}
+      value={<><span className="booth-dot" data-tone={health.tone} aria-hidden="true" />{health.label}</>}
+      detail={running ? `${plural(running, 'job')} running` : 'No jobs running'} />
+  </section>;
+}
+
+function Disks({ disks, loading }) {
+  return <section className="console-panel" aria-label="Disks">
+    <div className="console-panel__head"><h2 className="console-panel__title">Disks</h2><Link className="console-section__link console-panel__actions" to="/admin/storage">Storage</Link></div>
+    {loading ? <SkeletonRows rows={2} /> : !disks.length ? <div className="console-panel__body console-muted">No disks yet. Add one in Storage.</div>
+      : <ul className="console-rows">{disks.slice(0, 5).map(disk => {
+        const fraction = usedFraction(disk);
+        return <li key={disk.id} className="console-row booth-diskrow">
+          <div className="booth-diskrow__head"><Link className="console-row__title" to={`/admin/storage/${disk.id}`}>{disk.name}</Link>
+            {!disk.online ? <span className="booth-chip" data-tone="crit">Offline</span> : <span className="console-muted console-num">{fraction == null ? 'Not measured' : `${formatBytes(disk.availableCapacity)} free`}</span>}</div>
+          {fraction != null && <Meter fraction={fraction} label={`${disk.name} used`} />}
+        </li>;
+      })}</ul>}
+  </section>;
+}
+
+function RecentTile({ video }) {
+  const [failed, setFailed] = useState(false);
+  return <li><Link className="booth-recent__item" to={`/admin/videos?edit=${video.id}`}>
+    <span className="booth-recent__frame">{failed ? <Film size={20} aria-hidden="true" /> : <img src={artworkUrl(video.id, 'thumbnail', video.posterImageId)} alt="" loading="lazy" onError={() => setFailed(true)} />}</span>
+    <span className="booth-recent__title" title={video.title}>{video.title}</span>
+    <span className="booth-recent__when">{timeAgo(video.dateAdded)}</span>
+  </Link></li>;
+}
+
+function RecentlyAdded({ videos }) {
+  if (!videos.length) return null;
+  return <section className="console-panel" aria-label="Recently added">
+    <div className="console-panel__head"><h2 className="console-panel__title">Recently added</h2><Link className="console-section__link console-panel__actions" to="/admin/videos">All videos</Link></div>
+    <ul className="booth-recent">{videos.map(video => <RecentTile key={video.id} video={video} />)}</ul>
   </section>;
 }
 
@@ -193,7 +257,7 @@ function SetupHome({ steps, onHide }) {
             <span className="console-row__title">{step.title}{step.optional ? ' (optional)' : ''}{step.done && <span className="console-sr-only"> (done)</span>}</span>
             <span className="console-row__meta">{step.detail}</span>
           </div>
-          {!step.done && <Button size="sm" variant={step.key === current ? undefined : 'outline'} onClick={() => (step.to ? navigate(step.to) : window.location.assign(step.href))}>{step.action}</Button>}
+          {!step.done && <Button size="sm" variant={step.key === current ? undefined : 'outline'} onClick={() => navigate(step.to || step.href)}>{step.action}</Button>}
         </li>)}
       </ul></section>
       <div className="console-callout booth-note">Nothing here touches your files. ReelStash only reads the folders you point at, and writes artwork and NFO files only when you turn that on in Storage › Organize.</div>
@@ -209,16 +273,17 @@ function greeting(date = new Date()) {
 
 export function DashboardPage() {
   const session = useSession();
-  const { health, reviewCount } = useSignals();
+  const { health, reviewCount, summary: healthPill } = useSignals();
   const jobsApi = useJobs({ limit: 30 });
   const overview = useResource(() => getOverview(), [], { interval: 30_000 });
   const analytics = useResource(() => getAnalytics(), []);
-  const usage = useResource(() => getUsageAnalytics(14, TIME_ZONE), []);
+  const usage = useResource(() => getUsageAnalytics(7, TIME_ZONE), []);
   const libs = useResource(() => getLibraries().then(r => r.items || []), [], { interval: 30_000 });
   const disks = useResource(() => getStorageLocations().then(r => r.items || []), [], { interval: 30_000 });
   // Downloads are optional; when qBittorrent isn't set up the inbox leaves them out.
   const downloads = useResource(() => getDownloads().catch(() => null), [], { interval: 30_000 });
   const setup = useResource(() => getSetupStatus(), []);
+  const recent = useResource(() => getAdminVideos({ limit: 8 }).then(r => r.items || []), [], { interval: 60_000 });
   const [setupHidden, setSetupHidden] = useState(() => { try { return localStorage.getItem(SETUP_HIDDEN_KEY) === '1'; } catch { return false; } });
 
   const diskList = disks.data || [];
@@ -242,13 +307,17 @@ export function DashboardPage() {
 
   return <PageStack>
     <PageHeader title={name ? `${greeting()}, ${name}` : greeting()} subtitle={summary} />
+    <Vitals analytics={analytics.data} usage={usage.data} disks={diskList} libraries={libs.data || []} health={healthPill} running={running} />
     <div className="booth-home">
+      <div className="booth-col">
       {overview.error && !overview.data ? <Panel bodyless><ErrorState title="Couldn't load the overview" error={overview.error} onRetry={overview.reload} /></Panel>
         : <Inbox items={attention} loading={overview.loading || disks.loading} />}
+        <RecentlyAdded videos={recent.data || []} />
+      </div>
       <div className="booth-col">
         <Arriving downloads={downloads.data} jobs={jobs} reviewCount={reviewCount} />
         <RunningNow jobsApi={jobsApi} />
-        <ThisWeek analytics={analytics.data} usage={usage.data} disks={diskList} libraries={libs.data || []} />
+        <Disks disks={diskList} loading={disks.loading} />
       </div>
     </div>
   </PageStack>;

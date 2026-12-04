@@ -35,12 +35,11 @@ function ThemeItems() {
   </>;
 }
 
-// One entry for making something new. Admin pages open their dialog from ?new=1; Files and
-// Downloads are other bundles, so those two load the page.
+// One entry for making something new. Pages open their dialog from ?new=1 (?add=1 on Arrivals).
 const ADD_ITEMS = [
   { group: 'Media', items: [
-    { label: 'Torrent or magnet link', icon: Download, href: '/downloads?add=1' },
-    { label: 'Upload files', icon: Upload, href: '/files' },
+    { label: 'Torrent or magnet link', icon: Download, to: '/downloads?add=1' },
+    { label: 'Upload files', icon: Upload, to: '/files' },
   ] },
   { group: 'Library', items: [
     { label: 'Library', icon: LibraryBig, to: '/admin/libraries?new=1' },
@@ -62,7 +61,7 @@ export function AddMenu() {
       {ADD_ITEMS.map((group, index) => <React.Fragment key={group.group}>
         {index > 0 && <DropdownMenuSeparator />}
         <DropdownMenuLabel>{group.group}</DropdownMenuLabel>
-        {group.items.map(item => <DropdownMenuItem key={item.label} onSelect={() => (item.to ? navigate(item.to) : window.location.assign(item.href))}><item.icon size={14} aria-hidden="true" />{item.label}</DropdownMenuItem>)}
+        {group.items.map(item => <DropdownMenuItem key={item.label} onSelect={() => navigate(item.to)}><item.icon size={14} aria-hidden="true" />{item.label}</DropdownMenuItem>)}
       </React.Fragment>)}
     </DropdownMenuContent>
   </DropdownMenu>;
@@ -101,10 +100,10 @@ function Notices({ openLink }) {
   </DropdownMenu>;
 }
 
-export function ConsoleTopBar({ session, onSignOut, onOpenCommand, restricted = false }) {
+export function ConsoleTopBar({ session, onSignOut, onOpenCommand, restricted = false, workspace, titleSlotRef, actionsSlotRef }) {
   const { pathname } = useLocation();
   const appLock = useAppLock();
-  const openLink = useOpenLink('/admin');
+  const openLink = useOpenLink();
   const entry = navEntryFor(pathname);
   const crumb = useCrumbValue();
   const name = (session?.displayName || '').trim() || (session?.email || session?.username || 'Admin').split('@')[0];
@@ -115,8 +114,8 @@ export function ConsoleTopBar({ session, onSignOut, onOpenCommand, restricted = 
   if (entry && parent && parent !== entry && parent.tabs) trail.push({ label: parent.label, to: parent.path });
   const pageLabel = entry?.label ?? 'Dashboard';
 
-  return <TopBar className="console-topbar"
-    title={<nav aria-label="Breadcrumb" className="console-topbar__crumbs">
+  return <TopBar className={workspace ? 'console-topbar console-topbar--workspace' : 'console-topbar'}
+    title={workspace ? <div key={workspace} ref={titleSlotRef} className="console-topbar__slot" /> : <nav aria-label="Breadcrumb" className="console-topbar__crumbs">
       {trail.map(t => <React.Fragment key={t.to}><Link to={t.to} className="console-topbar__crumb">{t.label}</Link><span className="console-topbar__sep" aria-hidden="true">/</span></React.Fragment>)}
       {isDetail ? <>
         <Link to={entry.path} className="console-topbar__crumb">{pageLabel}</Link>
@@ -126,7 +125,8 @@ export function ConsoleTopBar({ session, onSignOut, onOpenCommand, restricted = 
       {ENV_LABEL && <span className="console-env-tag" data-env={ENV_LABEL.toLowerCase()}>{ENV_LABEL.charAt(0).toUpperCase() + ENV_LABEL.slice(1)}</span>}
     </nav>}
     actions={<div className="console-topbar__actions">
-      {!restricted && <AddMenu />}
+      {workspace && <div key={workspace} ref={actionsSlotRef} className="console-topbar__slot" />}
+      {!restricted && !workspace && <AddMenu />}
       {!restricted && <Notices openLink={openLink} />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -135,7 +135,7 @@ export function ConsoleTopBar({ session, onSignOut, onOpenCommand, restricted = 
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuLabel className="console-profile-menu__head"><span className="console-profile-menu__name">{name}</span>{session?.email && <span className="console-profile-menu__email">{session.email}</span>}<span className="console-profile-menu__email">Administrator</span></DropdownMenuLabel>
+          <DropdownMenuLabel className="console-profile-menu__head"><span className="console-profile-menu__name">{name}</span>{session?.email && <span className="console-profile-menu__email">{session.email}</span>}{session?.isAdmin && <span className="console-profile-menu__email">Administrator</span>}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => window.location.assign(mediaHref('/'))}><Tv size={14} />Open ReelStash</DropdownMenuItem>
           {appLock?.hasPin && <DropdownMenuItem onSelect={() => appLock.lockNow()}><Lock size={14} />Lock now</DropdownMenuItem>}

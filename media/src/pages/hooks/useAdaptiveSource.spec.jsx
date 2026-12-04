@@ -182,3 +182,29 @@ describe('audio track selection', () => {
     await waitFor(() => expect(video.src).toContain('audio=1'));
   });
 });
+
+describe('starting playback', () => {
+  beforeEach(() => {
+    getPlaybackInfo.mockResolvedValue({ directPlay: true, transcoding: true });
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
+  });
+  function setup(wanted) {
+    const video = fakeVideo();
+    video.play = vi.fn(() => Promise.resolve());
+    const wantsPlay = { current: wanted };
+    renderHook(() => useAdaptiveSource({ current: video }, 7, true, vi.fn(), null, -1, wantsPlay));
+    return video;
+  }
+
+  it('plays once the source is attached when play was asked for before it existed', async () => {
+    const video = setup(true);
+    await waitFor(() => expect(video.src).toContain('/stream'));
+    expect(video.play).toHaveBeenCalled();
+  });
+
+  it('stays paused when nobody asked to play', async () => {
+    const video = setup(false);
+    await waitFor(() => expect(video.src).toContain('/stream'));
+    expect(video.play).not.toHaveBeenCalled();
+  });
+});

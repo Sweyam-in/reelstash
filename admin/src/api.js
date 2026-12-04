@@ -24,6 +24,9 @@ async function handleResponse(response) {
 let currentLibraryId = null;
 export function setCurrentLibrary(id) { currentLibraryId = id || null; }
 
+// Sent after a change succeeds, so totals shown elsewhere on the page can be read again.
+export const DATA_CHANGED_EVENT = 'reelstash:data-changed';
+
 // An admin can say why they made a change; the server records it in the audit log.
 function request(method, url, body, { reason } = {}) {
   const opts = { method, credentials: 'include', headers: {} };
@@ -33,7 +36,10 @@ function request(method, url, body, { reason } = {}) {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  return fetch(url, opts).then(handleResponse);
+  return fetch(url, opts).then(handleResponse).then(result => {
+    if (method !== 'GET' && typeof window !== 'undefined') window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
+    return result;
+  });
 }
 
 const get = url => request('GET', url);

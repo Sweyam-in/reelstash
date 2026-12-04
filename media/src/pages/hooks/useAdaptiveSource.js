@@ -33,6 +33,8 @@ const DIRECT_SKIP_AFTER_S = 15; // original file: treat a long freeze as a damag
 const HLS_RELOAD_AFTER_S = 40;  // transcode: segments can legitimately take a while
 const MAX_AUTO_RELOADS = 3;
 const MAX_NETWORK_RETRIES = 3;
+// The original file may take a while to answer at all (a first-time remux, a disk spinning up).
+const STARTUP_LIMIT_S = 180;
 
 // Damaged-file recovery: each consecutive failure without real progress jumps
 // further past the bad spot, and after MAX_SKIP_FAILURES the player stops and
@@ -52,7 +54,10 @@ const PROGRESS_RESETS_FAILURES_S = 10;
 // `audio` is the wanted audio track, { index, codec }, or null for the file's first track. A
 // non-default track cannot be chosen in the browser, so the server hands over a copy with that track
 // (a cheap remux when the codecs allow, see canRemuxAudio) or a transcode that carries it.
-export function useAdaptiveSource(videoRef, mediaItemId, enabled, onFatal, audio = null, burnIndex = -1) {
+//
+// `wantsPlay` is a ref that is true while someone has asked to play and nothing is playing yet, so a
+// click made before the source was attached is not lost.
+export function useAdaptiveSource(videoRef, mediaItemId, enabled, onFatal, audio = null, burnIndex = -1, wantsPlay = null) {
   const [mode, setMode] = useState(null);
   const [retryGeneration, setRetryGeneration] = useState(0);
   const [skips, setSkips] = useState(0); // damaged stretches skipped so far
@@ -72,18 +77,23 @@ export function useAdaptiveSource(videoRef, mediaItemId, enabled, onFatal, audio
   // A track the browser cannot be handed cheaply forces the transcode for as long as it is chosen.
   const audioForcesTranscode = audioIndex > 0 && Boolean(info?.transcoding) && !canRemuxAudio(info.videoCodec, audio);
   // Picture subtitles are drawn on the server, so they also force a transcode.
-  const sourceMode = audioForcesTranscode || burn >= 0 ? 'hls' : mode;
+  const sourceMode = !enabled ? null : audioForcesTranscode || burn >= 0 ? 'hls' : mode;
   // Only a transcode depends on quality; the original file must not reload when it changes.
   const sourceQuality = sourceMode === 'hls' ? quality : null;
 
   // Decide the initial mode.
+  const shownId = useRef(mediaItemId);
   useEffect(() => {
+    // A new title starts fresh; a position chosen while this one was still loading is kept.
+    if (shownId.current !== mediaItemId) {
+      shownId.current = mediaItemId;
+      resumeAt.current = null;
+      resumePlayback.current = false;
+    }
+    setMode(null);
     if (!enabled) return undefined;
     let cancelled = false;
-    setMode(null);
     setSkips(0);
-    resumeAt.current = null;
-    resumePlayback.current = false;
     skipState.current = { failures: 0, from: -1 };
     setInfo(null);
     getPlaybackInfo(mediaItemId).then(result => {
@@ -153,14 +163,18 @@ export function useAdaptiveSource(videoRef, mediaItemId, enabled, onFatal, audio
     video.addEventListener('loadedmetadata', onMeta);
     cleanup = () => { video.removeEventListener('error', onErr); video.removeEventListener('loadedmetadata', onMeta); };
 
+    // Attaching a source cancels any play() already asked for, so ask again.
+    const playIfAsked = () => { if (wantsPlay?.current || resumePlayback.current) video.play()?.catch(() => {}); };
+
     if (sourceMode === 'direct') {
       video.src = streamUrl(mediaItemId, audioIndex);
+      playIfAsked();
     } else if (hasMediaSource()) {
       const nativeHls = video.canPlayType('application/vnd.apple.mpegurl');
       loadHls().then(Hls => {
         if (detached) return;
         if (!Hls.isSupported()) {
-          if (nativeHls) video.src = hlsUrl(mediaItemId, quality, audioIndex, burn);
+          if (nativeHls) { video.src = hlsUrl(mediaItemId, quality, audioIndex, burn); playIfAsked(); }
           else fatalRef.current?.();
           return;
         }
@@ -175,15 +189,20 @@ export function useAdaptiveSource(videoRef, mediaItemId, enabled, onFatal, audio
           if (!data.fatal) return;
           resumePlayback.current ||= !video.paused && !video.ended;
           if (++recoveries > 3) { fatalRef.current?.(); return; }
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-          else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            // startLoad() cannot recover a playlist that never arrived; it has to be requested again.
+            if (hls.levels?.length) hls.startLoad();
+            else hls.loadSource(hlsUrl(mediaItemId, quality, audioIndex, burn));
+          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
           else fatalRef.current?.();
         });
         hls.loadSource(hlsUrl(mediaItemId, quality, audioIndex, burn));
         hls.attachMedia(video);
+        playIfAsked();
       }).catch(() => { if (!detached) fatalRef.current?.(); });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = hlsUrl(mediaItemId, quality, audioIndex, burn); // Safari plays HLS natively
+      playIfAsked();
     } else {
       fatalRef.current?.();
     }
@@ -194,11 +213,19 @@ export function useAdaptiveSource(videoRef, mediaItemId, enabled, onFatal, audio
     let lastTime = -1;
     let stalledFor = 0;
     let reloads = 0;
+    let startingFor = 0;
     const onProgress = () => { networkRetries = 0; };
     video.addEventListener('timeupdate', onProgress);
     const reloadAfter = sourceMode === 'direct' ? DIRECT_SKIP_AFTER_S : HLS_RELOAD_AFTER_S;
     const watchdog = setInterval(() => {
       if (video.paused || video.ended) { stalledFor = 0; return; }
+      // Nothing has arrived yet, so there is no damaged stretch to skip: wait, don't restart the request.
+      if (sourceMode === 'direct' && video.readyState === HTMLMediaElement.HAVE_NOTHING) {
+        stalledFor = 0;
+        if (++startingFor === STARTUP_LIMIT_S) fatalRef.current?.();
+        return;
+      }
+      startingFor = 0;
       if (video.currentTime !== lastTime) { lastTime = video.currentTime; stalledFor = 0; reloads = 0; return; }
       stalledFor += 1;
       if (stalledFor === NUDGE_AFTER_S) {

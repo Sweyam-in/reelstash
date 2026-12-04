@@ -129,10 +129,10 @@ function DiskSummary({ disk, onEdit, onRemove }) {
     <div className="console-panel__head">
       <h2 className="console-panel__title">{disk.name}</h2><span className="booth-chip booth-chip--o">{TYPE_LABEL[disk.type] || disk.type || 'Local'}</span><span className="console-mono console-muted">{disk.mountPath}</span>
       <span className="booth-sp" />
-      <Button size="sm" variant="outline" onClick={() => window.location.assign(`/files/${disk.id}`)}>Browse files</Button>
+      <Button size="sm" variant="outline" onClick={() => navigate(`/files/${disk.id}`)}>Browse files</Button>
       <Button size="sm" variant="outline" onClick={onEdit}>Edit</Button>
       <Button size="sm" variant="outline" disabled={!disk.online} onClick={scan}>Scan</Button>
-      <MoreMenu iconOnly label={`More for ${disk.name}`} items={[{ label: 'Open full details', icon: HardDrive, onSelect: () => window.location.assign(`/admin/storage/${disk.id}`) }, 'separator', { label: 'Delete…', icon: Trash2, danger: true, onSelect: onRemove }]} />
+      <MoreMenu iconOnly label={`More for ${disk.name}`} items={[{ label: 'Open full details', icon: HardDrive, onSelect: () => navigate(`/admin/storage/${disk.id}`) }, 'separator', { label: 'Delete…', icon: Trash2, danger: true, onSelect: onRemove }]} />
     </div>
     {isLowSpace(disk) && <div className="booth-inline-note" data-tone="warn"><b>{used != null ? `${Math.round(used * 100)}% full.` : 'Low on space.'}</b><span>{formatBytes(disk.availableCapacity)} left.</span><Button size="sm" variant="outline" asChild><Link to="/admin/housekeeping">Free up space</Link></Button></div>}
     {!disk.online && <div className="booth-inline-note" data-tone="crit"><b>Offline.</b><span>Its titles can’t play until the disk is mounted again.</span></div>}

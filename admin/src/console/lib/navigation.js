@@ -8,8 +8,8 @@ import {
 //
 // An item with `tabs` is one sidebar entry whose sibling views the shell shows as section tabs;
 // every tab is still a route of its own and a palette entry, so every v1 URL keeps working.
-// Arrivals and Files are the Downloads and Files workspaces (downloads.html, files.html). They share
-// this sidebar but are separate bundles, so the sidebar reaches them with a page load (`app`).
+// Arrivals (/downloads) and Files (/files) are workspaces: they route their own sub-pages and bring
+// their own top bar contents (`workspace`).
 //
 // The backend has a single admin gate (requireAdmin), so every admin entry needs an admin.
 // `everyone: true` marks the places a signed-in non-admin may also open.
@@ -42,8 +42,8 @@ export const NAV_GROUPS = [
           { id: 'libraries', label: 'Libraries', path: '/admin/libraries', shortcut: 'l', keywords: ['folders', 'mode', 'access', 'providers'] },
         ],
       },
-      { id: 'arrivals', label: 'Arrivals', path: '/downloads', app: 'downloads', icon: Download, keywords: ['downloads', 'torrents', 'qbittorrent'] },
-      { id: 'files', label: 'Files', path: '/files', app: 'files', icon: FolderOpen, everyone: true, keywords: ['browse', 'upload', 'move', 'nfo'] },
+      { id: 'arrivals', label: 'Arrivals', path: '/downloads', workspace: true, icon: Download, keywords: ['downloads', 'torrents', 'qbittorrent'] },
+      { id: 'files', label: 'Files', path: '/files', workspace: true, icon: FolderOpen, everyone: true, keywords: ['browse', 'upload', 'move', 'nfo'] },
     ],
   },
   {
@@ -92,7 +92,7 @@ export const HIDDEN_PAGES = [
 ];
 
 
-const isAdminPath = item => !item.app;
+const isAdminPath = item => !item.workspace;
 
 // Flat list of every admin route: each item, each tab, and hidden pages. Workspace links are not routes here.
 export const NAV_ENTRIES = [
@@ -103,7 +103,9 @@ export const NAV_ENTRIES = [
 ];
 
 // The Files and Downloads workspaces, for the palette and the + Add menu.
-export const WORKSPACE_LINKS = NAV_GROUPS.flatMap(group => group.items.filter(item => item.app));
+export const WORKSPACE_LINKS = NAV_GROUPS.flatMap(group => group.items.filter(item => item.workspace));
+
+export const workspaceFor = pathname => WORKSPACE_LINKS.find(item => pathname === item.path || pathname.startsWith(`${item.path}/`)) || null;
 
 export function can(session, entry) {
   if (entry?.everyone) return !!session;
@@ -127,7 +129,7 @@ export function navEntryFor(pathname) {
 
 // Shortcut chords for `g <letter>`. Tab shortcuts go to the tab's own path.
 // A place with tabs has its own letter too (g v → Library), which goes to its first view.
-const PLACE_SHORTCUTS = NAV_GROUPS.flatMap(group => group.items.filter(item => item.shortcut && item.tabs && !item.app))
+const PLACE_SHORTCUTS = NAV_GROUPS.flatMap(group => group.items.filter(item => item.shortcut && item.tabs && !item.workspace))
   .map(item => ({ ...item, parent: item }));
 export const SHORTCUTS = [...PLACE_SHORTCUTS, ...NAV_ENTRIES].filter(entry => entry.shortcut).reduce((map, entry) => {
   if (!map[entry.shortcut]) map[entry.shortcut] = entry;

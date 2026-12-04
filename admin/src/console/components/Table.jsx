@@ -48,11 +48,12 @@ export function TableToolbar({ search, onSearch, placeholder, label = 'Search', 
 }
 
 /** Selected-rows bar with the bulk actions the API allows. */
-export function BulkBar({ count, noun, onClear, children }) {
+export function BulkBar({ count, noun, onClear, extra, children }) {
   if (!count) return null;
   return <div className="console-bulkbar" role="region" aria-label="Bulk actions">
     <span><strong>{formatNumber(count)}</strong> {noun} selected</span>
     <button type="button" className="console-link" onClick={onClear}>Clear</button>
+    {extra}
     <div className="console-bulkbar__actions">{children}</div>
   </div>;
 }

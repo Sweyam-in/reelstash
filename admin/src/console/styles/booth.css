@@ -1,6 +1,6 @@
 /* ReelStash "Projection booth" — the design board's system (rs.css) applied to the real app.
    Dark brand rail, cool paper work surface, ruled panels; orange is the live signal only.
-   Loaded last in the Admin, Files and Downloads bundles. The kit (Spatika) keeps its behaviour;
+   Loaded last in the console. The kit (Spatika) keeps its behaviour;
    its look is replaced here: base tokens first, then the components the console renders. */
 @import '@fontsource-variable/schibsted-grotesk/wght.css';
 @import '@fontsource/ibm-plex-mono/400.css';
@@ -164,6 +164,8 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 .console-page-header__title { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; color: var(--ink); }
 .console-page-header__subtitle { margin: 0; color: var(--ink-2); max-width: 68ch; font-size: 13.5px; }
 .console-page-header__back { color: var(--ink-3); font-size: 12.5px; }
+/* Stacked on narrow screens, where a 420px basis would be height. */
+@media (max-width: 767px) { .console-page-header__copy { flex-basis: auto; } }
 .console-muted { color: var(--ink-3); }
 .console-small { font-size: 12px; }
 
@@ -363,13 +365,59 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 .booth-home { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 1100px) { .booth-home { grid-template-columns: minmax(0, 1fr); } }
 .booth-inbox { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.booth-inbox > li { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line-soft); }
+.booth-inbox > li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 14px 16px; border-top: 1px solid var(--line-soft); }
 .booth-inbox > li:first-child { border-top: 0; }
-.booth-inbox .console-attention__copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.booth-inbox__icon { width: 36px; height: 36px; flex: none; align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--sunken); color: var(--ink-2); }
+.booth-inbox__icon[data-tone='crit'] { background: var(--crit-soft); color: var(--crit); } .booth-inbox__icon[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); }
+.booth-inbox__icon[data-tone='info'] { background: var(--info-soft); color: var(--info); } .booth-inbox__icon[data-tone='sig'] { background: var(--signal-soft); color: var(--signal-ink); }
+.booth-inbox .console-attention__copy { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .booth-inbox__head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .booth-inbox .console-attention__title { margin: 0; font-weight: 600; color: var(--ink); }
-.booth-inbox .console-attention__detail { margin: 0; color: var(--ink-2); font-size: 12.5px; }
-.booth-inbox__actions { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.booth-inbox .console-attention__detail { margin: 0; color: var(--ink-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.booth-inbox__actions { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+
+/* Home: the figures across the top */
+.booth-vitals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1100px) { .booth-vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) {
+  .booth-vitals { gap: 8px; }
+  .console-page a.booth-vital { padding: 12px; gap: 6px; }
+  .booth-vital__row > :is(.booth-spark, .booth-bar) { display: none; }
+  .booth-vital__value { font-size: 22px; }
+  .booth-inbox__actions { margin-left: 48px; }
+}
+.console-page a.booth-vital { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.console-page a.booth-vital:hover { border-color: color-mix(in srgb, var(--teal) 55%, var(--line)); }
+.console-page a.booth-vital:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.console-page a.booth-vital[data-tone='warn'] { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.console-page a.booth-vital[data-tone='crit'] { border-color: color-mix(in srgb, var(--crit) 45%, var(--line)); }
+.booth-vital__row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 32px; }
+.booth-vital__value { display: inline-flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; white-space: nowrap; }
+.booth-vital .booth-vital__value:has(.booth-dot) { font-size: 17px; white-space: normal; }
+.booth-vital__row > .booth-bar { align-self: center; max-width: 120px; }
+.booth-vital__detail { color: var(--ink-2); font-size: 12.5px; }
+.booth-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--ink-3); }
+.booth-dot[data-tone='ok'] { background: var(--ok); } .booth-dot[data-tone='warn'] { background: var(--warn); } .booth-dot[data-tone='crit'] { background: var(--crit); }
+.booth-spark { display: flex; align-items: flex-end; gap: 3px; height: 30px; flex: none; }
+.booth-spark i { width: 7px; border-radius: 2px; background: var(--teal); }
+.booth-spark i[data-empty] { background: var(--line); }
+.booth-spark i:last-child:not([data-empty]) { background: var(--signal); }
+
+.booth-job-bar { display: block; flex: none; margin-top: 6px; }
+.console-row.booth-diskrow { flex-direction: column; align-items: stretch; gap: 7px; }
+.booth-diskrow__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.console-page .booth-diskrow__head a { color: var(--ink); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console-page .booth-diskrow__head a:hover { color: var(--teal); }
+
+.booth-recent { list-style: none; margin: 0; padding: 14px 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; }
+@media (max-width: 700px) { .booth-recent { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.booth-recent > li { min-width: 0; }
+.console-page a.booth-recent__item { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--ink); text-decoration: none; }
+.booth-recent__frame { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; margin-bottom: 5px; border-radius: 6px; overflow: hidden; background: linear-gradient(160deg, var(--side-active), var(--side)); color: var(--side-ink-2); }
+.booth-recent__frame img { width: 100%; height: 100%; object-fit: cover; }
+.booth-recent__item:hover .booth-recent__title { color: var(--teal); }
+.booth-recent__title { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booth-recent__when { font-size: 11.5px; color: var(--ink-3); }
 .console-attention__sev[data-tone='live'] { background: var(--signal); }
 .booth-arriving { display: flex; flex-direction: column; gap: 12px; }
 .booth-arriving__empty { display: flex; align-items: center; gap: 12px; justify-content: space-between; font-size: 12.5px; }
@@ -518,24 +566,24 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 .booth-trow__cat { width: 92px; justify-content: center; flex: none; overflow: hidden; text-overflow: ellipsis; }
 .booth-trow__act { width: 84px; flex: none; }
 @media (max-width: 1200px) { .booth-trow__meta, .booth-trow__cat { display: none; } .booth-trow__pipe { width: 200px; } }
-.rs-dl-topbar .console-topbar__crumbs { display: flex; align-items: center; gap: 8px; }
+.rs-dl-topbar-crumbs.console-topbar__crumbs { display: flex; align-items: center; gap: 8px; }
 .rs-downloads-app .rs-dl-surface { background: transparent; }
 
-/* Files and Downloads: the media shell's own sidebar rules lose to the rail's. */
-.rs-media-theme .console-sidebar.spk-sidebar { background: var(--side); padding: 14px 10px; gap: 14px; }
-.rs-media-theme .spk-app-sidebar:has(.console-sidebar) { background: var(--side); border-right: 0; --spk-sidebar-w: 248px; }
-.rs-media-theme .console-sidebar .spk-sidebar-header { border-bottom: 0; padding-bottom: 0; }
-.rs-media-theme .console-sidebar .spk-sidebar-body { gap: 1px; padding-top: 0; }
-.rs-media-theme .console-sidebar .spk-sidebar-body .spk-nav-item { min-height: 38px; padding-inline: 10px; font-size: 13.5px; color: var(--side-ink); }
-.rs-media-theme .console-sidebar .spk-sidebar-body .spk-nav-item:hover { background: var(--side-2); }
-.rs-media-theme .console-sidebar .spk-sidebar-body .spk-nav-item:is([data-active='true'], [aria-current='page']) { background: var(--side-active); box-shadow: none; color: var(--mint); font-weight: 600; }
-.rs-media-theme .console-sidebar .spk-sidebar-body .spk-nav-item::before { display: none; }
-.rs-media-theme { --spk-sidebar-w: 248px; --spk-topbar-h: 56px; font-family: var(--sans); }
-.rs-media-theme .spk-topbar.console-topbar { background: var(--surface); border-bottom-color: var(--line); }
+/* Files and Arrivals: workspaces inside the console shell */
+.rs-media-theme { --spk-topbar-h: 56px; font-family: var(--sans); }
+.console-shell .rs-media-theme { min-height: 0; background: transparent; }
+.console-shell__content[data-workspace='files'] { padding: 0; }
+.console-shell__content[data-workspace='files'] > * { max-width: none; }
+.console-shell .ws-layout.rs-media-theme { min-height: calc(100dvh - var(--spk-topbar-h)); }
+.console-topbar__slot { display: contents; }
+/* A workspace's own top bar takes the width the global search has elsewhere (⌘K still opens it). */
+.console-topbar--workspace > div:has(.console-topbar__slot):not(:has(.console-topbar__actions)) { flex: 1; min-width: 0; }
+.console-topbar--workspace > div:has(> [data-slot='search-trigger']) { display: none; }
+.console-topbar--workspace .rs-fm-nav { flex: 1; }
 
 /* Files: the file manager in the board's look */
 .rs-files-app { --fm-accent: var(--teal); --fm-tabs-h: 38px; }
-.rs-files-topbar .rs-fm-nav { gap: 4px; }
+.rs-files-app.rs-fm-nav { gap: 4px; }
 .rs-files-app .rs-fm-navbtn { width: 32px; height: 32px; border-radius: 6px; color: var(--ink-2); }
 .rs-files-app .rs-fm-navbtn:hover:not(:disabled) { background: var(--sunken); color: var(--ink); }
 .rs-files-app .rs-fm-path { height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); max-width: none; }
@@ -622,9 +670,8 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 
 /* --- Shell fixes (checked on the deployed console) ----------------------- */
 /* The board's main column is flush: no inset card, border or radius around the page. */
-.console-shell.spk-app-shell[data-layout='inset'] .spk-app-main,
-.rs-media-theme .spk-app-shell[data-layout='inset'] .spk-app-main { margin: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
-.console-shell.spk-app-shell, .rs-media-theme .spk-app-shell { background: var(--ground); }
+.console-shell.spk-app-shell[data-layout='inset'] .spk-app-main { margin: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.console-shell.spk-app-shell { background: var(--ground); }
 .console-sidebar *, .console-sidebar { box-sizing: border-box; }
 .console-sidebar .spk-nav-item-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .console-sidebar .spk-nav-item-meta { flex: none; }
@@ -710,3 +757,70 @@ html:is(.usha, .mukta, .neelam, .sandhya) body { background: var(--ground); }
 .rs-ed-art--logo img { object-fit: contain; padding: 4px; }
 .rs-ed-facts { margin: 0; color: var(--ink-3); font-size: 13px; }
 .rs-ed-body--form .rs-pm-save { display: none; }
+
+/* Phone: the Files top bar keeps Back and the path; search shrinks to its icon until used, and the
+   page clears the shell's tab bar. */
+@media (max-width: 767px) {
+  .console-topbar--workspace .rs-fm-nav .rs-fm-navbtn:not(:first-child) { display: none; }
+  .console-topbar--workspace .rs-fm-nav .rs-fm-path { min-width: 0; margin-left: 0; }
+  .console-topbar--workspace .rs-files-app .rs-fm-search { min-width: 0; margin: 0; }
+  .console-topbar--workspace .rs-files-app .rs-fm-search:focus-within { right: 12px; }
+  .console-shell__content[data-workspace='files'] { padding-bottom: 76px; }
+}
+
+/* Long lists: the toolbar (with the bulk bar) and the column headings stay in view under the top bar. */
+.booth-list-head { position: sticky; top: var(--spk-topbar-h, 56px); z-index: 5; background: var(--surface); border-radius: 8px 8px 0 0; }
+@media (min-width: 768px) {
+  /* The title takes the room that is left and truncates, so long names don't push the table wider than its panel. */
+  .console-page .booth-list th.booth-title-head { min-width: 220px; width: 100%; }
+  .console-page .booth-list td.booth-title-col { width: 100%; max-width: 0; }
+  .console-page .booth-list[data-fits] .console-table-responsive,
+  .console-page .booth-list[data-fits] .spk-table-container { overflow: visible; }
+  .console-page .booth-list[data-fits] [data-slot='table-header'] { position: static; }
+  .console-page .booth-list[data-fits] [data-slot='table-header'] th { position: sticky; top: calc(var(--spk-topbar-h, 56px) + var(--booth-list-head-h, 0px)); z-index: 4; background: var(--surface); box-shadow: inset 0 -1px 0 var(--line-soft); }
+}
+/* On a phone the toolbar stacks too tall to pin; only the bulk bar follows. */
+@media (max-width: 767px) {
+  .booth-list-head { display: contents; }
+  .booth-list > .booth-list-head > .console-bulkbar { position: sticky; top: var(--spk-topbar-h, 56px); z-index: 5; }
+}
+.console-page .console-bulkbar .console-link { color: var(--on-brand); text-decoration: underline; }
+/* Stacked on a phone, the search box must not take its desktop width as a height. */
+@media (max-width: 740px) { .booth-list .console-table-toolbar__search { flex: none; } }
+/* Title filters sit in the toolbar row; on a phone they fold behind one button. */
+.booth-title-filters { display: contents; }
+.console-page .booth-title-filters-toggle { display: none; }
+@media (max-width: 740px) {
+  .console-page .booth-title-filters-toggle { display: inline-flex; }
+  .booth-title-filters { display: none; }
+  .console-page .booth-title-filters-toggle { align-self: stretch; }
+  .booth-title-filters[data-open] { display: flex; flex-direction: column; align-self: stretch; align-items: stretch; gap: 8px; }
+  .console-table-toolbar .booth-title-filters > .console-select { width: 100%; max-width: none; }
+}
+/* Column headings that sort. */
+.console-page .booth-list th .console-sort { text-transform: inherit; letter-spacing: inherit; white-space: nowrap; }
+.console-page .booth-list th .console-sort svg { opacity: 0.5; }
+.console-page .booth-list th .console-sort[data-active='true'] { color: var(--ink); }
+.console-page .booth-list th .console-sort[data-active='true'] svg { opacity: 1; }
+/* Stacked records on a phone: the table must stop sizing itself like a table, or one long title
+   widens every row past the screen. Cells drop the desktop row height and rules. */
+@media (max-width: 640px) {
+  .console-page table.console-stack-table, .console-page .console-stack-table [data-slot='table-body'] { display: block; width: 100%; }
+  .console-page .console-stack-table [data-slot='table-row'] [data-slot='table-cell'] { height: auto; min-width: 0; border: 0; }
+  .console-page .console-stack-table [data-slot='table-row'] { border-bottom: 1px solid var(--line-soft); }
+  .console-page .console-stack-table .console-title-cell { min-width: 0; width: 100%; }
+  .console-page .console-stack-table .console-title-cell__copy { flex: 1; }
+  /* Title rows have three buttons in the corner; the name stops short of them. */
+  .console-page .booth-list .console-stack-table [data-slot='table-cell'].booth-title-col { padding-right: 3.75rem !important; }
+}
+/* The phone top bar has no search field, so its empty slot must not squeeze the page name. */
+@media (max-width: 767px) {
+  .console-topbar:not(.console-topbar--workspace) > div:has(> .console-topbar__search) { display: none; }
+  .console-topbar:not(.console-topbar--workspace) > div:has(> .console-topbar__actions) { margin-left: auto; }
+}
+.console-page .console-bulkbar button.console-link:disabled { opacity: 0.7; cursor: default; }
+.booth-order { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.booth-order li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; flex: none; }
+.booth-order li + li { border-top: 1px solid var(--line-soft); }
+.booth-order__n { width: 2ch; text-align: right; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.booth-order__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }

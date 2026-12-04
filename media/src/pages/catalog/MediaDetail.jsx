@@ -225,7 +225,8 @@ export function MediaDetail() {
   const playerRef = useRef(null);
   const frameRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const playerAvailable = Boolean(item?.files?.some(file => file.available));
+  // Only once this title's own <video> is on screen: while the next one loads, `item` is still the last.
+  const playerAvailable = !loading && String(item?.id) === String(id) && Boolean(item.files?.some(file => file.available));
   useEffect(() => {
     const video = playerRef.current;
     // iPhone fullscreens only the bare <video>; give it Safari's own controls (with a touch scrubber) there.
@@ -236,7 +237,7 @@ export function MediaDetail() {
   // (briefly) so it opens the right audio track the first time.
   const trackSel = useMediaTracks(id, playerAvailable);
   const burnTrack = trackSel.subtitles.find(track => track.id === trackSel.subtitleId && track.burn);
-  const { mode: playbackMode, audioForcesTranscode, skips, lastSkip, quality: transcodeQuality, setQuality: setTranscodeQuality, prepareSourceChange, resumeAt, resumePlayback, retry: retryPlayback, setTranscode, skipAhead } = useAdaptiveSource(playerRef, id, playerAvailable && trackSel.ready, () => setPlayerError(true), trackSel.audioSelection, burnTrack ? burnTrack.burnIndex : -1);
+  const { mode: playbackMode, audioForcesTranscode, skips, lastSkip, quality: transcodeQuality, setQuality: setTranscodeQuality, prepareSourceChange, resumeAt, resumePlayback, retry: retryPlayback, setTranscode, skipAhead } = useAdaptiveSource(playerRef, id, playerAvailable && trackSel.ready, () => setPlayerError(true), trackSel.audioSelection, burnTrack ? burnTrack.burnIndex : -1, wantsAutoplay);
   // Shows subtitle text tracks only for the chosen one; the browser keeps the others off.
   useEffect(() => {
     const video = playerRef.current;
@@ -475,7 +476,10 @@ export function MediaDetail() {
   // Started on canplay, not loadedmetadata: calling play() while the resume-seek is still pending gets aborted.
   function onCanPlay() {
     const video = playerRef.current;
-    if (video && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA && !video.seeking && (wantsAutoplay.current || resumePlayback.current)) video.play().catch(() => {});
+    if (video && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA && !video.seeking && (wantsAutoplay.current || resumePlayback.current)) video.play().catch(err => {
+      // Autoplay the browser refuses stays refused until the person presses play.
+      if (err?.name === 'NotAllowedError') { wantsAutoplay.current = false; resumePlayback.current = false; }
+    });
   }
   function onEnded() {
     saveProgress(true);
@@ -506,7 +510,7 @@ export function MediaDetail() {
         <section className="rs-player-section" aria-label="Video player">
           {available ? <>
             <div className="rs-player-frame" ref={frameRef} tabIndex={0} onKeyDown={onFrameKeyDown} aria-label="Video player. Space plays or pauses, F toggles fullscreen, M mutes, arrow keys seek, J and L skip ten seconds, C toggles subtitles, N and P change title, less-than and greater-than change speed.">
-            <video ref={playerRef} preload="metadata" playsInline x-webkit-airplay="allow" poster={artworkUrl(item.id, useProviderBackdrop ? 'backdrop' : 'poster', useProviderBackdrop ? item.backdropImageId : item.posterImageId)} onLoadedMetadata={onLoadedMetadata} onCanPlay={onCanPlay} onPlay={() => { wantsAutoplay.current = false; resumePlayback.current = false; setStage('player'); setPlayerError(false); ensureSession(); session.current.lastTime = playerRef.current?.currentTime ?? null; }} onSeeked={() => { session.current.lastTime = playerRef.current?.currentTime ?? null; onCanPlay(); }} onTimeUpdate={onTimeUpdate} onPause={() => saveProgress(false)} onEnded={onEnded}>{trackSel.subtitles.filter(track => !track.burn).map(track => <track key={`${id}-${track.id}`} id={`rs-sub-${track.id}`} kind="subtitles" src={subtitleUrl(id, track.id)} srcLang={track.language || undefined} label={track.label} />)}</video>
+            <video ref={playerRef} preload="metadata" playsInline x-webkit-airplay="allow" poster={artworkUrl(item.id, useProviderBackdrop ? 'backdrop' : 'poster', useProviderBackdrop ? item.backdropImageId : item.posterImageId)} onLoadedMetadata={onLoadedMetadata} onCanPlay={onCanPlay} onPlay={() => { wantsAutoplay.current = true; setStage('player'); setPlayerError(false); ensureSession(); session.current.lastTime = playerRef.current?.currentTime ?? null; }} onPlaying={() => { wantsAutoplay.current = false; resumePlayback.current = false; }} onSeeked={() => { session.current.lastTime = playerRef.current?.currentTime ?? null; onCanPlay(); }} onTimeUpdate={onTimeUpdate} onPause={() => { wantsAutoplay.current = false; resumePlayback.current = false; saveProgress(false); }} onEnded={onEnded}>{trackSel.subtitles.filter(track => !track.burn).map(track => <track key={`${id}-${track.id}`} id={`rs-sub-${track.id}`} kind="subtitles" src={subtitleUrl(id, track.id)} srcLang={track.language || undefined} label={track.label} />)}</video>
             {stage === 'backdrop' && <button type="button" className="rs-player-start" onClick={play} aria-label={resumable ? 'Resume' : 'Play'}><Play size={34} fill="currentColor" /></button>}
             {stage === 'backdrop' && resumable && <div className="rs-player-resume"><div><span>Resume from {formatClock(item.positionSeconds)}</span><span>{formatClock(item.durationSeconds)}</span></div><span className="rs-player-resume-bar"><i style={{ width: `${Math.min(100, item.positionSeconds / item.durationSeconds * 100)}%` }} />{markers.map(marker => <b key={marker.id} style={{ left: `${Math.min(100, marker.seconds / item.durationSeconds * 100)}%` }} />)}</span></div>}
             {upNext && nextEpisode && <UpNext item={nextEpisode} onPlay={() => goTo(nextEpisode)} onCancel={() => setUpNext(false)} />}

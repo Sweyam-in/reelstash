@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Card, FormField, Input } from '../ui';
-import { ShieldX } from 'lucide-react';
+import { Alert, Button, FormField, Input } from '../ui';
+import { Eye, EyeOff, ShieldX } from 'lucide-react';
 import { getAuthConfig, localLogin, nativeLogin, pluginLoginUrl, pluginPasswordLogin, setupAdmin } from '../api';
 import { paintColorTheme } from '../colorThemes';
 import defaultLogo from '../assets/logo.svg';
+import sweyamLogo from '../assets/sweyam-logo.svg';
 
 const AUTH_ERRORS = {
   not_authorized: {
@@ -44,6 +45,42 @@ function clearAuthError() {
   window.history.replaceState(null, '', url.pathname + url.search + url.hash);
 }
 
+// A password input with a show/hide switch.
+function PasswordInput(props) {
+  const [shown, setShown] = useState(false);
+  const Icon = shown ? EyeOff : Eye;
+  return <div className="login-password">
+    <Input {...props} type={shown ? 'text' : 'password'} />
+    <button type="button" className="login-reveal" aria-label={shown ? 'Hide password' : 'Show password'} aria-controls={props.id} onClick={() => setShown(value => !value)}>
+      <Icon size={18} aria-hidden="true" />
+    </button>
+  </div>;
+}
+
+// The page around every sign-in state: a wall of frames lit from the logo, then the form column.
+const FRAMES = 24;
+const PRODUCT_URL = 'https://sweyam.com/products/reelstash/';
+
+function LoginLayout({ appName, logo, children }) {
+  return <main className="login-screen">
+    <section className="login-stage">
+      <div className="login-wall" aria-hidden="true">
+        {Array.from({ length: FRAMES }, (_, index) => <span key={index} style={{ '--tone': `var(--rs-palette-t${(index * 3) % 8}, var(--ui-accent))` }} />)}
+      </div>
+      <div className="login-brand"><img src={logo} alt="" /><span>{appName}</span></div>
+      <p className="login-subtitle">Your library, ready when you are.</p>
+    </section>
+    <div className="login-panel">
+      <div className="login-content">{children}</div>
+      <footer className="login-footer">
+        <a href={PRODUCT_URL} target="_blank" rel="noopener noreferrer" aria-label="ReelStash by Sweyam">
+          <span>ReelStash by</span><img src={sweyamLogo} alt="Sweyam" />
+        </a>
+      </footer>
+    </div>
+  </main>;
+}
+
 // A username + password form. `submit(username, password)` resolves when signed in.
 function CredentialsForm({ idPrefix, submit, onSuccess }) {
   const [username, setUsername] = useState('');
@@ -65,15 +102,15 @@ function CredentialsForm({ idPrefix, submit, onSuccess }) {
     }
   }
 
-  return <form onSubmit={handleSubmit} className="login-form login-form-inline">
+  return <form onSubmit={handleSubmit} className="login-form">
     {error && <Alert variant="danger">{error}</Alert>}
     <FormField label="Username" htmlFor={`${idPrefix}-username`}>
-      <Input id={`${idPrefix}-username`} name="username" autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} required />
+      <Input id={`${idPrefix}-username`} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={e => setUsername(e.target.value)} required />
     </FormField>
     <FormField label="Password" htmlFor={`${idPrefix}-password`}>
-      <Input id={`${idPrefix}-password`} name="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+      <PasswordInput id={`${idPrefix}-password`} name="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
     </FormField>
-    <Button type="submit" loading={loading} block>Sign in</Button>
+    <Button type="submit" size="lg" loading={loading} block>Sign in</Button>
   </form>;
 }
 
@@ -111,12 +148,12 @@ function SetupForm({ onSuccess }) {
       <Input id="setup-name" name="displayName" autoComplete="name" value={form.displayName} onChange={e => set({ displayName: e.target.value })} />
     </FormField>
     <FormField label="Password" htmlFor="setup-password" description="At least 8 characters">
-      <Input id="setup-password" name="password" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={e => set({ password: e.target.value })} required />
+      <PasswordInput id="setup-password" name="password" autoComplete="new-password" minLength={8} value={form.password} onChange={e => set({ password: e.target.value })} required />
     </FormField>
     <FormField label="Confirm password" htmlFor="setup-confirm">
-      <Input id="setup-confirm" name="confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={e => set({ confirm: e.target.value })} required />
+      <PasswordInput id="setup-confirm" name="confirm" autoComplete="new-password" value={form.confirm} onChange={e => set({ confirm: e.target.value })} required />
     </FormField>
-    <Button type="submit" loading={loading} block>Create account</Button>
+    <Button type="submit" size="lg" loading={loading} block>Create account</Button>
   </form>;
 }
 
@@ -173,67 +210,54 @@ export default function Login({ onLoginSuccess, appName = 'ReelStash', logo = de
   const anyMethod = config && (config.localAuthEnabled || config.nativeEnabled || plugins.length > 0);
 
   if (authError) {
-    return <main className="login-screen">
-      <div className="login-content">
-        <div className="login-brand"><img src={logo} alt="" /><span>{appName}</span></div>
-        <p className="login-subtitle">Your library, ready when you are.</p>
-        <Card className="login-card">
-          <div className="login-form login-denied" role="alert">
-            <span className="login-denied-icon" aria-hidden="true">
-              <ShieldX size={22} />
-            </span>
-            <p className="login-eyebrow">{authError.eyebrow}</p>
-            <h1>{authError.title}</h1>
-            <p className="login-message">{authError.message}</p>
-            {retryHref && <Button block asChild><a href={retryHref}>Try again</a></Button>}
-            <Button block variant="ghost" onClick={dismissAuthError}>Back to sign in</Button>
-          </div>
-        </Card>
+    return <LoginLayout appName={appName} logo={logo}>
+      <div className="login-form login-denied" role="alert">
+        <span className="login-denied-icon" aria-hidden="true">
+          <ShieldX size={22} />
+        </span>
+        <p className="login-eyebrow">{authError.eyebrow}</p>
+        <h1>{authError.title}</h1>
+        <p className="login-message">{authError.message}</p>
+        {retryHref && <Button size="lg" block asChild><a href={retryHref}>Try again</a></Button>}
+        <Button size="lg" block variant="ghost" onClick={dismissAuthError}>Back to sign in</Button>
       </div>
-    </main>;
+    </LoginLayout>;
   }
 
   // Only the first sign-in method carries the page heading.
   const welcome = (first) => first
-    ? <><p className="login-eyebrow">YOUR PRIVATE SPACE</p><h1>Welcome back</h1><p className="login-message">Sign in to pick up where you left off.</p></>
+    ? <><h1>Welcome back</h1><p className="login-message">Sign in to pick up where you left off.</p></>
     : <p className="login-eyebrow login-or">OR</p>;
   const hasSso = redirectPlugins.length > 0;
 
-  return <main className="login-screen">
-    <div className="login-content">
-      <div className="login-brand"><img src={logo} alt="" /><span>{appName}</span></div>
-      <p className="login-subtitle">Your library, ready when you are.</p>
-      <Card className="login-card">
-        {configUnavailable && <div className="login-form" role="alert">
-          <h1>Can't connect right now</h1>
-          <p className="login-message">Check your connection or try again in a moment.</p>
-          <Button block onClick={loadAuthConfig}>Try again</Button>
-        </div>}
-        {config && !anyMethod && !config.needsSetup &&
-          <Alert variant="danger">Sign-in is unavailable. Please contact the library owner.</Alert>}
-        {config?.needsSetup && <SetupForm onSuccess={onLoginSuccess} />}
-        {hasSso && <div className="login-form">
-          {welcome(true)}
-          {redirectPlugins.map(p => <Button key={p.id} block asChild><a href={pluginLoginUrl(p.id, returnTo)}>{p.label}</a></Button>)}
-        </div>}
-        {config?.nativeEnabled && <div className="login-form">
-          {welcome(!hasSso)}
-          <CredentialsForm idPrefix="native" submit={nativeLogin} onSuccess={onLoginSuccess} />
-        </div>}
-        {passwordPlugins.map(p => <div className="login-form" key={p.id}>
-          <p className="login-eyebrow">{hasSso || config?.nativeEnabled ? `OR ${p.name.toUpperCase()}` : p.name.toUpperCase()}</p>
-          <CredentialsForm idPrefix={`plugin-${p.id}`} submit={(u, pw) => pluginPasswordLogin(p.id, u, pw)} onSuccess={onLoginSuccess} />
-        </div>)}
-        {config?.localAuthEnabled && <form onSubmit={handleSubmit} className="login-form">
-          <p className="login-eyebrow">YOUR PRIVATE SPACE</p>
-          <h1>{hasSso || config?.nativeEnabled || passwordPlugins.length > 0 ? 'Emergency local sign-in' : 'Welcome back'}</h1>
-          {error && <Alert variant="danger">{error}</Alert>}
-          <FormField label="Password" htmlFor="password">
-            <Input id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required autoFocus />
-          </FormField>
-          <Button type="submit" loading={loading} block>Sign in</Button>
-        </form>}
-      </Card>
-    </div>
-  </main>;
+  return <LoginLayout appName={appName} logo={logo}>
+    {configUnavailable && <div className="login-form" role="alert">
+      <h1>Can't connect right now</h1>
+      <p className="login-message">Check your connection or try again in a moment.</p>
+      <Button size="lg" block onClick={loadAuthConfig}>Try again</Button>
+    </div>}
+    {config && !anyMethod && !config.needsSetup &&
+      <Alert variant="danger">Sign-in is unavailable. Please contact the library owner.</Alert>}
+    {config?.needsSetup && <SetupForm onSuccess={onLoginSuccess} />}
+    {hasSso && <div className="login-form">
+      {welcome(true)}
+      {redirectPlugins.map(p => <Button key={p.id} size="lg" block asChild><a href={pluginLoginUrl(p.id, returnTo)}>{p.label}</a></Button>)}
+    </div>}
+    {config?.nativeEnabled && <div className="login-form">
+      {welcome(!hasSso)}
+      <CredentialsForm idPrefix="native" submit={nativeLogin} onSuccess={onLoginSuccess} />
+    </div>}
+    {passwordPlugins.map(p => <div className="login-form" key={p.id}>
+      <p className="login-eyebrow">{hasSso || config?.nativeEnabled ? `OR ${p.name.toUpperCase()}` : p.name.toUpperCase()}</p>
+      <CredentialsForm idPrefix={`plugin-${p.id}`} submit={(u, pw) => pluginPasswordLogin(p.id, u, pw)} onSuccess={onLoginSuccess} />
+    </div>)}
+    {config?.localAuthEnabled && <form onSubmit={handleSubmit} className="login-form">
+      <h1>{hasSso || config?.nativeEnabled || passwordPlugins.length > 0 ? 'Emergency local sign-in' : 'Welcome back'}</h1>
+      {error && <Alert variant="danger">{error}</Alert>}
+      <FormField label="Password" htmlFor="password">
+        <PasswordInput id="password" name="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required autoFocus />
+      </FormField>
+      <Button type="submit" size="lg" loading={loading} block>Sign in</Button>
+    </form>}
+  </LoginLayout>;
 }
