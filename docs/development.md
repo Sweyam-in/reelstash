@@ -17,7 +17,7 @@ backend/internal/scanner/           Discovery and media processing
 backend/internal/namer/             Metadata matching
 media/src/App.jsx                      browser media library routes
 admin/src/AdminApp.jsx                 reelstash-admin routes
-admin/src/FilesApp.jsx                 Files workspace routes (served with the admin)
+admin/src/workspace/                   Files and Downloads, routed by the same app
 media/src/api.js, admin/src/api.js     Each app's own API client
 media/vite.config.js, admin/vite.config.js   Development proxy and entries
 media/nginx/, admin/nginx/            Production static serving and proxy

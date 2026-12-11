@@ -4,7 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../../api', () => ({
-  getOverview: vi.fn(), getAnalytics: vi.fn(), getUsageAnalytics: vi.fn(), getLibraries: vi.fn(), getStorageLocations: vi.fn(), getBackgroundJobs: vi.fn(),
+  getOverview: vi.fn(), artworkUrl: id => `/art/${id}`, getAdminVideos: vi.fn(() => Promise.resolve({ items: [{ id: 7, title: 'Metropolis', dateAdded: '2026-12-01T10:00:00Z' }] })), getAnalytics: vi.fn(), getUsageAnalytics: vi.fn(), getLibraries: vi.fn(), getStorageLocations: vi.fn(), getBackgroundJobs: vi.fn(),
   startLibraryScan: vi.fn(), cancelJob: vi.fn(), getHealth: vi.fn(), getMatchSuggestions: vi.fn(),
   getDownloads: vi.fn(() => Promise.resolve(null)), getSetupStatus: vi.fn(() => Promise.resolve({ completed: true, storageCount: 1, libraryCount: 1, scanCount: 1, providerCount: 1 })),
 }));
@@ -63,6 +63,16 @@ describe('DashboardPage', () => {
       expect(titles.length).toBe(2);
       expect(titles.every(t => /review|without metadata/.test(t))).toBe(true);
     });
+  });
+
+  it('shows the server at a glance with the newest videos', async () => {
+    setup();
+    const glance = await screen.findByRole('region', { name: 'At a glance' });
+    expect(await within(glance).findByText('53%')).toBeInTheDocument(); // 105 of 200 bytes used
+    expect(within(glance).getByRole('link', { name: /Library/ })).toHaveAttribute('href', '/admin/videos');
+    const recent = await screen.findByRole('region', { name: 'Recently added' });
+    expect(within(recent).getByRole('link', { name: /Metropolis/ })).toHaveAttribute('href', '/admin/videos?edit=7');
+    expect(within(screen.getByRole('region', { name: 'Disks' })).getByText('Offline')).toBeInTheDocument();
   });
 
   it('offers the setup guide first when nothing is configured', async () => {

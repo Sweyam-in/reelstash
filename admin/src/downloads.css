@@ -1,11 +1,8 @@
-/* ReelStash Downloads workspace (DownloadsApp.jsx). Shares the Files toolbar vocabulary (rs-fm-*);
+/* ReelStash Downloads workspace (workspace/DownloadsWorkspace.jsx). Shares the Files toolbar vocabulary (rs-fm-*);
    everything of its own is rs-dl-*. Dialogs and sheets render in portals, so rs-dl-* rules that
    style their insides are not scoped to .rs-downloads-app. */
 
 .rs-downloads-app { --fm-accent: #0e9aa7; --fm-tabs-h: 0px; --fm-toolbar-h: 3rem; --fm-select: color-mix(in srgb, var(--fm-accent) 13%, transparent); --dl-accent: var(--fm-accent); }
-.rs-downloads-app .spk-topbar { overflow: visible; background: var(--spk-canvas); }
-.rs-downloads-app .spk-topbar > div:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; }
-.rs-downloads-app .spk-topbar > div:nth-child(3) { display: none; }
 .rs-downloads-app .rs-nav-plus { border: 0; background: transparent; cursor: pointer; }
 .rs-downloads-app .rs-nav-plus:disabled { opacity: .4; cursor: default; }
 

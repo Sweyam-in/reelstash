@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import SurpriseButton from './components/SurpriseButton';
-import { Bookmark, Clapperboard, Clock3, Film, Heart, House, Library, LibraryBig, ListVideo, Smartphone, Tv, Users, Building2, Layers3 } from 'lucide-react';
+import { LibraryBig } from 'lucide-react';
 import { Button, ThemeScope, Toaster } from './ui';
 import AppFrame from './frame/AppFrame';
 import logo from './assets/logo.svg';
@@ -38,16 +38,11 @@ function PageLoading() {
 // The ReelStash media library. Admin and Files are a separate app (AdminApp.jsx, admin.html)
 // on their own origin; links into them are full page loads via adminHref.
 
-// The sidebar, in the words of the library's mode (see libraryModes.js).
-function mediaGroups(terms, mode) {
-  if (mode === 'entertainment') return [
-    { label: 'LIBRARY', links: [['Home', '/', House], [terms.movies, '/movies', Film], [terms.shows, '/shows', Tv], ['Reels', '/reels', Smartphone], ['Favorites', '/favorites', Heart], ['Watch later', '/watch-later', Bookmark], ['Playlists', '/playlists', ListVideo]] },
-    { label: 'DISCOVER', links: [[terms.actors, '/performers', Users], [terms.directors, '/directors', Clapperboard], [terms.studios, '/studios', Building2], [terms.seriesPlural, '/series', Library], [terms.categories, '/categories', Layers3], ['Activity', '/activity', Clock3]] },
-  ];
-  return [
-    { label: 'LIBRARY', links: [['Home', '/', House], [terms.library, '/library', LibraryBig], [terms.seriesPlural, '/series', ListVideo], ['Reels', '/reels', Smartphone], ['Favorites', '/favorites', Heart], ['Watch later', '/watch-later', Bookmark], ['Playlists', '/playlists', ListVideo]] },
-    { label: 'DISCOVER', links: [[terms.people, '/performers', Users], [terms.studios, '/studios', Building2], [terms.categories, '/categories', Layers3], ['Activity', '/activity', Clock3]] },
-  ];
+// Browse's directories, in the words of the library's mode (see libraryModes.js). The first is
+// where "Browse" opens.
+function browseTabs(terms, mode) {
+  if (mode === 'entertainment') return [[terms.movies, '/movies'], [terms.shows, '/shows'], [terms.seriesPlural, '/series'], [terms.actors, '/performers'], [terms.directors, '/directors'], [terms.studios, '/studios'], [terms.categories, '/categories']];
+  return [[terms.library, '/library'], [terms.seriesPlural, '/series'], [terms.people, '/performers'], [terms.studios, '/studios'], [terms.categories, '/categories']];
 }
 
 // A signed-in user who has not been given any library yet.
@@ -89,7 +84,6 @@ function mediaBackTarget(location) {
 
 function MediaShell({ session, onSignOut, children }) {
   const { terms, library, mode } = useLibrary();
-  const groups = mediaGroups(terms, mode);
   const location = useLocation();
   const navigate = useNavigate();
   const [mediaTheme, setMediaTheme] = useMediaTheme();
@@ -103,10 +97,9 @@ function MediaShell({ session, onSignOut, children }) {
     return () => { delete document.body.dataset.rsTheme; delete document.documentElement.dataset.rsTheme; };
   }, [mediaTheme]);
   const openLink = path => { if (isAdminAppPath(path)) window.location.assign(adminHref(path)); else navigate(path); };
-  const current = [...groups.flatMap(group => group.links), ['Search', '/search'], ['Settings', '/settings'], ['You', '/you']].find(([, path]) => path === location.pathname || (path !== '/' && location.pathname.startsWith(`${path}/`)))?.[0] || 'Library';
   const back = mediaBackTarget(location);
   return <ThemeScope theme={mediaTheme} className={`rs-app${cardStyle === 'thumbnail' ? ' rs-cards-thumbnail' : ''}`}>
-    <AppFrame groups={groups} title={current} back={back} backLabel={back ? backLabel(back) : ''} session={session} theme={mediaTheme} onThemeChange={setMediaTheme}
+    <AppFrame browse={browseTabs(terms, mode)} back={back} backLabel={back ? backLabel(back) : ''} session={session} theme={mediaTheme} onThemeChange={setMediaTheme}
       onSignOut={onSignOut} recent={recent} openLink={openLink} adminHref={adminHref}>
       <div className="rs-page-host" key={library?.id || 'all'}>{children}</div>
     </AppFrame>

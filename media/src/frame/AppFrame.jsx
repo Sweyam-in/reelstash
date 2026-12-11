@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, ChevronsUpDown, Film, LayoutGrid, Lock, LogOut, Moon, PanelLeft, Search, Settings, ShieldCheck, Smartphone, Sun, House, UserRound, Check } from 'lucide-react';
+import { ArrowLeft, Bell, Bookmark, ChartNoAxesColumn, ChevronsUpDown, Clapperboard, Clock3, Film, Heart, House, LayoutGrid, ListVideo, Lock, LogOut, Moon, PanelLeft, Search, Settings, ShieldCheck, Sun, Check } from 'lucide-react';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Popover, PopoverContent, PopoverTrigger, cx } from '../ui';
 import { useLibrary } from '../libraryContext';
 import { LIBRARY_MODES } from '../libraryModes';
@@ -10,15 +10,16 @@ import SurpriseButton from '../components/SurpriseButton';
 import { timeAgo } from '../pages/timeUtil';
 import logo from '../assets/logo.svg';
 
-// The media app's frame: a sidebar on wide screens, a top bar with search and account, and a
+// The media app's frame, as on the design board: a sidebar on wide screens (library switcher, Home,
+// Browse, Reels, My stuff, account), a floating top bar with search, Browse's section pills, and a
 // bottom tab bar on phones. Pages render inside <main>.
 
 const initial = name => (name || 'U').trim().slice(0, 1).toUpperCase();
 
-function Brand({ collapsed }) {
+function Brand() {
   return <Link to="/" className="rs-brand" aria-label="ReelStash home">
     <img src={logo} alt="" className="rs-brand-mark" />
-    {!collapsed && <span className="rs-brand-name">ReelStash</span>}
+    <span className="rs-brand-name">ReelStash</span>
   </Link>;
 }
 
@@ -46,18 +47,69 @@ export function LibrarySwitcher({ collapsed = false, className }) {
   </DropdownMenu>;
 }
 
-function Sidebar({ groups, collapsed }) {
+const under = (pathname, path) => pathname === path || pathname.startsWith(`${path}/`);
+
+// "G then a letter" jumps, shown as hints in the sidebar.
+function useGoShortcuts(targets) {
+  const navigate = useNavigate();
+  const latest = useRef(targets);
+  latest.current = targets;
+  useEffect(() => {
+    let armedAt = 0;
+    const onKey = event => {
+      const el = document.activeElement;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || /input|textarea|select/i.test(el?.tagName || '') || el?.isContentEditable || document.querySelector('[aria-modal="true"]')) return;
+      const key = event.key.toLowerCase();
+      if (armedAt && Date.now() - armedAt < 1200 && latest.current[key]) { event.preventDefault(); armedAt = 0; navigate(latest.current[key]); return; }
+      armedAt = key === 'g' ? Date.now() : 0;
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [navigate]);
+}
+
+function NavItem({ item, collapsed }) {
+  const { pathname } = useLocation();
+  const { label, path, Icon, sub, section, hint, match } = item;
+  const active = match ? match(pathname) : path === '/' ? pathname === '/' : under(pathname, path);
+  // A section label that opens its own page; with the sidebar collapsed it's an icon like the rest.
+  if (section && !collapsed) return <Link to={path} className={cx('rs-nav-section', active && 'is-active')} aria-current={active ? 'page' : undefined}><span>{label}</span>{hint && <kbd aria-hidden="true">{hint}</kbd>}</Link>;
+  return <Link to={path} className={cx('rs-nav-item', sub && 'is-sub', section && 'is-section', active && 'is-active')} aria-current={active ? 'page' : undefined} title={collapsed ? label : undefined} aria-label={collapsed ? label : undefined}>
+    <Icon size={19} strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
+    {!collapsed && <span className="rs-nav-label">{label}</span>}
+    {!collapsed && hint && <kbd className="rs-nav-hint" aria-hidden="true">{hint}</kbd>}
+  </Link>;
+}
+
+function Sidebar({ items, collapsed, onToggle, account }) {
+  // Expanding from the logo swaps that button out, so focus moves on to the collapse button.
+  const toggle = useRef(null);
+  const expanding = useRef(false);
+  useEffect(() => { if (!collapsed && expanding.current) { expanding.current = false; toggle.current?.focus(); } }, [collapsed]);
   return <nav className={cx('rs-sidebar', collapsed && 'is-collapsed')} aria-label="Main">
-    <Brand collapsed={collapsed} />
-    <div className="rs-sidebar-groups">
-      {groups.map(group => <div className="rs-nav-group" key={group.label}>
-        {!collapsed && <div className="rs-nav-heading">{group.label}</div>}
-        {group.links.map(([label, path, Icon]) => <NavLink key={path} to={path} end={path === '/'} className={({ isActive }) => cx('rs-nav-item', isActive && 'is-active')} title={collapsed ? label : undefined} aria-label={collapsed ? label : undefined}>
-          <Icon size={18} aria-hidden="true" />{!collapsed && <span>{label}</span>}
-        </NavLink>)}
-      </div>)}
+    <div className="rs-sidebar-head">
+      {collapsed
+        ? <button type="button" className="rs-brand rs-brand-expand" aria-label="Expand sidebar" title="Expand sidebar" onClick={() => { expanding.current = true; onToggle(); }}>
+          <img src={logo} alt="" className="rs-brand-mark" />
+          <PanelLeft size={18} className="rs-brand-reveal" aria-hidden="true" />
+        </button>
+        : <><Brand /><Button ref={toggle} variant="ghost" size="icon-sm" className="rs-sidebar-toggle" aria-label="Collapse sidebar" onClick={onToggle}><PanelLeft size={18} /></Button></>}
     </div>
-    <LibrarySwitcher collapsed={collapsed} />
+    <div className="rs-sidebar-items">{items.map(item => <NavItem key={item.path} item={item} collapsed={collapsed} />)}</div>
+    <div className="rs-sidebar-foot">
+      <LibrarySwitcher collapsed={collapsed} />
+      {account}
+    </div>
+  </nav>;
+}
+
+// Browse's directories, as pills in the top bar.
+function BrowseTabs({ tabs }) {
+  const { pathname } = useLocation();
+  const strip = useRef(null);
+  useEffect(() => { strip.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [pathname]);
+  return <nav className="rs-browse-tabs" aria-label="Browse" ref={strip}>
+    {tabs.map(([label, path]) => <Link key={path} to={path} className={cx('rs-browse-tab', pathname === path && 'is-active')} aria-current={pathname === path ? 'page' : undefined}>{label}</Link>)}
   </nav>;
 }
 
@@ -96,16 +148,22 @@ function NotificationsButton({ recentItems, unseen, onMarkSeen, openLink }) {
   </Popover>;
 }
 
-function AccountMenu({ session, isAdmin, theme, onThemeChange, onSignOut, adminHref }) {
+function AccountMenu({ session, isAdmin, theme, onThemeChange, onSignOut, adminHref, variant = 'avatar', collapsed = false }) {
   const navigate = useNavigate();
   const appLock = useAppLock();
   const name = session?.displayName || session?.email || 'User';
   const light = theme === 'light';
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
-      <button type="button" className="rs-avatar-btn" aria-label={`Account: ${name}`}>{initial(name)}</button>
+      {variant === 'row'
+        ? <button type="button" className={cx('rs-profile', collapsed && 'is-collapsed')} aria-label={`Account: ${name}`}>
+          <span className="rs-avatar" aria-hidden="true">{initial(name)}</span>
+          {!collapsed && <span className="rs-profile-text"><strong>{name}</strong><small>{isAdmin ? 'Owner · Settings' : 'Settings'}</small></span>}
+          {!collapsed && <ChevronsUpDown size={16} aria-hidden="true" />}
+        </button>
+        : <button type="button" className="rs-avatar-btn" aria-label={`Account: ${name}`}>{initial(name)}</button>}
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="rs-account-menu">
+    <DropdownMenuContent align={variant === 'row' ? 'start' : 'end'} className="rs-account-menu">
       <div className="rs-account-head"><span className="rs-avatar" aria-hidden="true">{initial(name)}</span><span><strong>{name}</strong>{isAdmin && <small>Owner</small>}</span></div>
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => navigate('/settings')}><Settings size={16} aria-hidden="true" /> Settings</DropdownMenuItem>
@@ -159,40 +217,53 @@ function HeaderSearch({ placeholder }) {
 function TabBar({ tabs }) {
   return <nav className="rs-tabbar" aria-label="Main">
     {tabs.map(([label, path, Icon, match]) => <NavLink key={path} to={path} end={path === '/'} className={({ isActive }) => cx('rs-tabbar-item', (isActive || match?.()) && 'is-active')}>
-      <Icon size={22} aria-hidden="true" /><span>{label}</span>
+      <span className="rs-tabbar-pill"><Icon size={22} aria-hidden="true" /></span><span>{label}</span>
     </NavLink>)}
   </nav>;
 }
 
-export default function AppFrame({ groups, title, back, backLabel, session, theme, onThemeChange, onSignOut, recent, openLink, adminHref, searchPlaceholder, children }) {
-  const { terms, mode } = useLibrary();
-  const location = useLocation();
+export default function AppFrame({ browse, back, backLabel, session, theme, onThemeChange, onSignOut, recent, openLink, adminHref, searchPlaceholder, children }) {
+  const { terms } = useLibrary();
+  const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('reelstash-media-sidebar-collapsed') === 'true'; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem('reelstash-media-sidebar-collapsed', String(collapsed)); } catch { /* storage blocked */ } }, [collapsed]);
-  const libraryPath = mode === 'entertainment' ? '/movies' : '/library';
-  const youPaths = ['/you', '/favorites', '/watch-later', '/playlists', '/performers', '/studios', '/categories', '/series', '/activity', '/settings', '/directors', '/shows'];
+  const browsePath = browse[0][1];
+  const inBrowse = path => browse.some(([, base]) => under(path, base));
+  const onBrowseList = browse.some(([, path]) => path === pathname);
+  const stuffPaths = ['/you', '/favorites', '/watch-later', '/playlists', '/activity'];
+  const items = [
+    { label: 'Home', path: '/', Icon: House, hint: 'G H' },
+    { label: 'Browse', path: browsePath, Icon: LayoutGrid, hint: 'G B', match: inBrowse },
+    { label: 'Reels', path: '/reels', Icon: Clapperboard, hint: 'G R' },
+    { label: 'My stuff', path: '/you', Icon: Bookmark, hint: 'G M', section: true },
+    { label: 'Favorites', path: '/favorites', Icon: Heart, sub: true },
+    { label: 'Watch later', path: '/watch-later', Icon: Clock3, sub: true },
+    { label: 'Playlists', path: '/playlists', Icon: ListVideo, sub: true },
+    { label: 'Activity', path: '/activity', Icon: ChartNoAxesColumn, sub: true },
+  ];
+  useGoShortcuts({ h: '/', b: browsePath, r: '/reels', m: '/you' });
   const tabs = [
     ['Home', '/', House],
-    [mode === 'entertainment' ? terms.movies : terms.library, libraryPath, LayoutGrid],
-    ['Reels', '/reels', Smartphone],
-    ['Search', '/search', Search],
-    ['You', '/you', UserRound, () => youPaths.some(p => location.pathname === p || location.pathname.startsWith(`${p}/`))],
+    ['Browse', browsePath, LayoutGrid, () => inBrowse(pathname)],
+    ['Reels', '/reels', Clapperboard],
+    ['My stuff', '/you', Bookmark, () => [...stuffPaths, '/settings'].some(p => under(pathname, p))],
   ];
-  return <div className={cx('rs-frame', collapsed && 'is-collapsed', location.pathname === '/reels' && 'is-immersive')}>
+  const account = { session, isAdmin: !!session?.isAdmin, theme, onThemeChange, onSignOut, adminHref };
+  return <div className={cx('rs-frame', collapsed && 'is-collapsed', pathname === '/' && 'is-home', onBrowseList && 'is-browse', pathname === '/reels' && 'is-immersive')}>
     <a href="#rs-main" className="rs-skip">Skip to content</a>
-    <Sidebar groups={groups} collapsed={collapsed} />
+    <Sidebar items={items} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} account={<AccountMenu {...account} variant="row" collapsed={collapsed} />} />
     <div className="rs-frame-main">
       <header className="rs-topbar">
-        <Button variant="ghost" size="icon-sm" className="rs-sidebar-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-pressed={collapsed} onClick={() => setCollapsed(!collapsed)}><PanelLeft size={18} /></Button>
         <Link to="/" className="rs-topbar-brand" aria-label="ReelStash home"><img src={logo} alt="" /></Link>
-        {back
-          ? <Link className="rs-back" to={back} state={{ restoreScroll: true }} aria-label={`Back to ${backLabel}`} title={`Back to ${backLabel}`}><ArrowLeft size={18} aria-hidden="true" /><span>{backLabel}</span></Link>
-          : <h1 className="rs-topbar-title">{title}</h1>}
+        <LibrarySwitcher className="rs-topbar-library" />
+        {back && <Link className="rs-back" to={back} state={{ restoreScroll: true }} aria-label={`Back to ${backLabel}`} title={`Back to ${backLabel}`}><ArrowLeft size={18} aria-hidden="true" /><span>{backLabel}</span></Link>}
+        {onBrowseList && <BrowseTabs tabs={browse} />}
         <HeaderSearch placeholder={searchPlaceholder || terms.searchPlaceholder} />
         <div className="rs-topbar-actions">
+          <Link to="/search" className="rs-icon-btn rs-search-link" aria-label="Search"><Search size={19} aria-hidden="true" /></Link>
           <span className="rs-surprise"><SurpriseButton /></span>
           <NotificationsButton recentItems={recent.recentItems} unseen={recent.unseen} onMarkSeen={recent.markSeen} openLink={openLink} />
-          <AccountMenu session={session} isAdmin={!!session?.isAdmin} theme={theme} onThemeChange={onThemeChange} onSignOut={onSignOut} adminHref={adminHref} />
+          <span className="rs-topbar-account"><AccountMenu {...account} /></span>
         </div>
       </header>
       <main id="rs-main" className="rs-main" tabIndex={-1}>{children}</main>

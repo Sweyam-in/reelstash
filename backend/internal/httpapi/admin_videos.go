@@ -90,11 +90,14 @@ var adminVideoTracksFilter = map[string]string{
 }
 
 var adminVideoSort = map[string]string{
-	"":         `mi.date_added DESC, mi.id DESC`,
-	"oldest":   `mi.date_added ASC, mi.id ASC`,
-	"title":    `LOWER(mi.title) ASC, mi.id ASC`,
-	"size":     `f.file_size DESC NULLS LAST, mi.id DESC`,
-	"duration": `mi.duration_seconds DESC NULLS LAST, mi.id DESC`,
+	"":             `mi.date_added DESC, mi.id DESC`,
+	"oldest":       `mi.date_added ASC, mi.id ASC`,
+	"title":        `LOWER(mi.title) ASC, mi.id ASC`,
+	"title_desc":   `LOWER(mi.title) DESC, mi.id DESC`,
+	"size":         `f.file_size DESC NULLS LAST, mi.id DESC`,
+	"size_asc":     `f.file_size ASC NULLS LAST, mi.id ASC`,
+	"duration":     `mi.duration_seconds DESC NULLS LAST, mi.id DESC`,
+	"duration_asc": `mi.duration_seconds ASC NULLS LAST, mi.id ASC`,
 }
 
 func (a *API) listAdminVideos(w http.ResponseWriter, r *http.Request) {

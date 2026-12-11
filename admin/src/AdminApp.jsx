@@ -11,14 +11,18 @@ import { ConsoleLayout } from './console/shell/ConsoleLayout';
 import { SignalsProvider } from './console/lib/signals';
 import { Button } from '@spatika/react';
 import { mediaHref } from './appLinks';
+import { InAppLinks } from './console/shell/workspace';
+import { workspaceFor } from './console/lib/navigation';
 import { SessionProvider } from './console/lib/session';
 
-// ReelStash Admin: the admin console, an app of its own (admin.html) deployed beside ReelStash
-// Files and Downloads. It talks to the same HTTP API as the media library and shares no source
-// with it.
+// The ReelStash console: Admin, Files (/files) and Arrivals (/downloads) in one app (admin.html),
+// under one shell and one theme. It talks to the same HTTP API as the media library and shares no
+// source with it.
 
 // Pages load on first visit so the dashboard isn't waiting on code it doesn't use.
 const page = (loader, name) => lazy(() => loader().then(m => ({ default: m[name] || m.default })));
+const FilesWorkspace = page(() => import('./workspace/FilesWorkspace'), 'FilesWorkspace');
+const DownloadsWorkspace = page(() => import('./workspace/DownloadsWorkspace'), 'DownloadsWorkspace');
 const Dashboard = page(() => import('./console/pages/DashboardPage'), 'DashboardPage');
 const Jobs = page(() => import('./console/pages/JobsPage'), 'JobsPage');
 const Users = page(() => import('./console/pages/UsersPage'), 'UsersPage');
@@ -94,33 +98,35 @@ function Routed() {
 }
 
 // A signed-in non-admin sees an inline permission state inside the shell, never a splash, and no
-// admin request is made for them.
-function Restricted({ session, onSignOut }) {
+// admin request is made for them. Files is the one place they may use.
+function Restricted({ session, onSignOut, files }) {
   return <ConsoleLayout session={session} onSignOut={onSignOut} restricted>
-    <PageStack><Panel bodyless>
+    {files ? <Suspense fallback={<PageFallback />}><FilesWorkspace session={session} /></Suspense> : <PageStack><Panel bodyless>
       <EmptyState centered icon={Lock} title="The admin console is for administrators"
-        message="Your account can use ReelStash and Files, but changing libraries, users and settings needs an administrator. Ask one to change your role."
+        message="Your account can use ReelStash and Files, but changing libraries, downloads, users and settings needs an administrator. Ask one to change your role."
         action={<><Button asChild><a href="/files">Open Files</a></Button><Button variant="outline" asChild><a href={mediaHref('/')}>Open ReelStash</a></Button></>} />
-    </Panel></PageStack>
+    </Panel></PageStack>}
   </ConsoleLayout>;
 }
 
 function AdminAppContent({ session, onSignOut }) {
   const { pathname, search } = useLocation();
-  // /admin/downloads and /admin/files are the sibling workspaces at /downloads and /files (another bundle).
-  const sibling = pathname.match(/^\/admin(\/(?:downloads|files)(?:\/.*)?)$/)?.[1];
-  useEffect(() => { if (sibling) window.location.replace(sibling + search); }, [sibling, search]);
-  if (sibling) return null;
-  if (pathname !== '/admin' && !pathname.startsWith('/admin/')) return <Navigate to="/admin" replace />;
-  if (!session.isAdmin) return <Restricted session={session} onSignOut={onSignOut} />;
+  // Older links put the workspaces under /admin.
+  const moved = pathname.match(/^\/admin(\/(?:downloads|files)(?:\/.*)?)$/)?.[1];
+  if (moved) return <Navigate to={moved + search} replace />;
+  const workspace = workspaceFor(pathname)?.id;
+  if (!workspace && pathname !== '/admin' && !pathname.startsWith('/admin/')) return <Navigate to="/admin" replace />;
+  if (!session.isAdmin) return <Restricted session={session} onSignOut={onSignOut} files={workspace === 'files'} />;
   return <SignalsProvider>
-    <ConsoleLayout session={session} onSignOut={onSignOut}><Routed /></ConsoleLayout>
+    <ConsoleLayout session={session} onSignOut={onSignOut}>
+      {workspace ? <Suspense fallback={<PageFallback />}>{workspace === 'files' ? <FilesWorkspace session={session} /> : <DownloadsWorkspace />}</Suspense> : <Routed />}
+    </ConsoleLayout>
   </SignalsProvider>;
 }
 
 export default function AdminApp() {
   return <SpatikaThemeProvider defaultTheme="usha" storageKey="reelstash-admin-theme" className="contents">
-    <Toaster position="bottom-right"><TooltipProvider><ConfirmProvider><BrowserRouter><AppLockProvider>
+    <Toaster position="bottom-right"><TooltipProvider><ConfirmProvider><BrowserRouter><InAppLinks /><AppLockProvider>
       <AuthGate appName="ReelStash Admin" logo={adminLogo}>{(session, signOut) =>
         <NotificationsProvider enabled={!!session.isAdmin}><SessionProvider session={session}><AdminAppContent session={session} onSignOut={signOut} /></SessionProvider></NotificationsProvider>}
       </AuthGate>

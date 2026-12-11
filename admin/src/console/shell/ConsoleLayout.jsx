@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AppShell, MobileTabBar, useAppShell } from '@spatika/react';
 import { ClipboardCheck, LibraryBig, Menu, Search, House } from 'lucide-react';
-import { navEntryFor, SHORTCUTS } from '../lib/navigation';
+import { navEntryFor, workspaceFor, SHORTCUTS } from '../lib/navigation';
 import { ConsoleSidebar } from './ConsoleSidebar';
 import { ConsoleTopBar } from './ConsoleTopBar';
 import { useSidebarCollapsed } from '../lib/sidebarState';
@@ -10,6 +10,7 @@ import { SideSections } from '../components/Layout';
 import { CommandPalette } from './CommandPalette';
 import { CrumbProvider, useCrumbValue } from './Breadcrumbs';
 import { AdminErrorBoundary } from './AdminErrorBoundary';
+import { WorkspaceChromeContext } from './workspace';
 
 
 function PhoneNav({ onSearch, searchOpen }) {
@@ -31,7 +32,7 @@ const isTypingTarget = target => !!target && (['INPUT', 'TEXTAREA', 'SELECT'].in
 function DocumentTitle() {
   const { pathname } = useLocation();
   const crumb = useCrumbValue();
-  const label = navEntryFor(pathname)?.label ?? 'Home';
+  const label = workspaceFor(pathname)?.label ?? navEntryFor(pathname)?.label ?? 'Home';
   useEffect(() => { document.title = `${crumb && pathname !== navEntryFor(pathname)?.path ? `${crumb} · ` : ''}${label} · ReelStash`; }, [label, crumb, pathname]);
   return null;
 }
@@ -42,6 +43,11 @@ export function ConsoleLayout({ session, onSignOut, restricted = false, children
   const [commandOpen, setCommandOpen] = useState(false);
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const chord = useRef(null);
+  const workspace = workspaceFor(pathname)?.id;
+  const [titleSlot, setTitleSlot] = useState(null);
+  const [actionsSlot, setActionsSlot] = useState(null);
+  const [navMeta, setNavMeta] = useState({});
+  const chrome = useMemo(() => ({ titleSlot, actionsSlot, setNavMeta }), [titleSlot, actionsSlot]);
 
   // The shell scrolls inside its main panel, so a route change keeps the old offset.
   useEffect(() => {
@@ -53,7 +59,8 @@ export function ConsoleLayout({ session, onSignOut, restricted = false, children
 
   // "g" then a letter jumps to a section; "/" opens search. ⌘K / Ctrl+K is handled by the top bar's search field.
   useEffect(() => {
-    if (restricted) return undefined;
+    // Files and Arrivals keep their own keys.
+    if (restricted || workspace) return undefined;
     const onKeyDown = event => {
       if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
       const key = event.key.toLowerCase();
@@ -69,17 +76,17 @@ export function ConsoleLayout({ session, onSignOut, restricted = false, children
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate, restricted]);
+  }, [navigate, restricted, workspace]);
 
   return <div className="console-page">
     <CrumbProvider>
       <DocumentTitle />
       <AppShell className="console-shell" density="compact" layout="inset" mobileNavBreakpoint="md" collapsed={collapsed} onCollapsedChange={setCollapsed}
-        sidebar={<ConsoleSidebar session={session} />}
-        topbar={<ConsoleTopBar session={session} onSignOut={onSignOut} restricted={restricted} onOpenCommand={() => setCommandOpen(true)} />}
+        sidebar={<ConsoleSidebar session={session} meta={navMeta} />}
+        topbar={<ConsoleTopBar session={session} onSignOut={onSignOut} restricted={restricted} onOpenCommand={() => setCommandOpen(true)} workspace={workspace} titleSlotRef={setTitleSlot} actionsSlotRef={setActionsSlot} />}
         mobileNav={restricted ? undefined : <PhoneNav onSearch={() => setCommandOpen(true)} searchOpen={commandOpen} />}>
-        <div className="console-shell__content">
-          <AdminErrorBoundary resetKeys={[pathname]}><SideSections>{children}</SideSections></AdminErrorBoundary>
+        <div className="console-shell__content" data-workspace={workspace}>
+          <WorkspaceChromeContext.Provider value={chrome}><AdminErrorBoundary resetKeys={[pathname]}><SideSections>{children}</SideSections></AdminErrorBoundary></WorkspaceChromeContext.Provider>
         </div>
       </AppShell>
       {!restricted && <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />}
