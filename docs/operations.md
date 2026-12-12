@@ -6,9 +6,9 @@
 | --- | --- | --- |
 | `scripts/dev.sh` | Local coding | Runs Go and Vite on the host; Docker is used for PostgreSQL |
 | `compose.yml` | Simple local container setup | Builds API and media UI, bind-mounts `./data`, publishes `8902` and `3091` |
-| `scripts/install.sh` | Running ReelStash on a server or home machine | One command: PostgreSQL, API, media app, Admin and optional qBittorrent from published images, with generated passwords. See [Quick install](install.md) |
+| `scripts/install.sh` | Running ReelStash on a server or home machine | One command: PostgreSQL, API, media app, Admin and optional qBittorrent from published images (or built from source with `--from-source`), with generated passwords. See [Quick install](install.md) |
 
-`scripts/install.sh --print-compose` prints the Compose file the installer writes, for anyone who prefers to manage it by hand. The images are `reelstash-api` (Go API), `reelstash-ui` (media app) and `reelstash-admin` (Admin, Files, Downloads).
+`scripts/install.sh --print-compose` prints the Compose file the installer writes, for anyone who prefers to manage it by hand. The images are `reelstash-media-api` and `reelstash-admin-api` (the two Go API servers), `reelstash-ui` (media app) and `reelstash-admin` (Admin, Files, Downloads), all under one registry prefix (default `ghcr.io/sweyam-in`, change it with `--registry`).
 
 ## Preflight for a shared host
 
@@ -32,7 +32,7 @@ Run those commands against the Compose file and directory you deployed. If you r
 
 ## Backups and restore
 
-A usable backup includes PostgreSQL **and** the generated assets: thumbnails, posters, sprites, and previews. The original media mount is separate. Back up that mount using your normal storage backup process. With the installer's stack the data is in Docker volumes (`postgres_data`, `thumbnail_data`, `poster_data`, `sprite_data`, `preview_data`, `subtitle_data`, `plugin_data`).
+A usable backup includes PostgreSQL **and** the generated assets: thumbnails, posters, sprites, and previews. The original media mount is separate. Back up that mount using your normal storage backup process. With the installer's stack the data is in Docker volumes (`postgres_data`, `thumbnail_data`, `poster_data`, `sprite_data`, `preview_data`, `subtitle_data`, `plugin_data`; `app_data` and `hls_data` hold only rebuildable caches).
 
 For a generic Compose stack, a logical database dump can be taken with `pg_dump` from the Postgres container:
 
@@ -76,7 +76,7 @@ On a network mount, a blocked filesystem call can delay scanning even when the s
 
 ## Container hardening
 
-The API images start as root only long enough to make their data folders under `/app-data` writable for `PUID:PGID` (Compose sets these from `MEDIA_UID`/`MEDIA_GID`, the owner of your media), then run as that user. Every container has a read-only root filesystem with `/tmp` in memory, `no-new-privileges`, and no Linux capabilities beyond the few the API entrypoint needs to change folder owners. The media API mounts your media read-only; only the admin API (organizer, renames, DVD conversion, downloads) writes to it.
+The API images start as root only long enough to make their data folders under `/app-data` writable for `PUID:PGID` (Compose sets these from `MEDIA_UID`/`MEDIA_GID`, the owner of your media), then run as that user. Because the root filesystem is read-only, `/app-data` is itself a mounted volume (with the cache and asset folders mounted inside it), so the owner change works for any `MEDIA_UID`. Every container has a read-only root filesystem with `/tmp` in memory, `no-new-privileges`, and no Linux capabilities beyond the few the API entrypoint needs to change folder owners. The media API mounts your media read-only; only the admin API (organizer, renames, DVD conversion, downloads) writes to it.
 
 Upgrading from an install whose API ran as root: files it created under your media folder may be owned by root. Give them to the media owner once (`sudo chown -R <uid>:<gid> /path/to/media/...`), or set `PUID=0` on the admin API to keep running it as root.
 

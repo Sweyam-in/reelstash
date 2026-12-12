@@ -48,7 +48,7 @@ wget -qO- https://raw.githubusercontent.com/Sweyam-in/reelstash/main/scripts/ins
 | `--admin-user NAME` | First admin's username (default `admin`); the password is generated |
 | `--qbittorrent` / `--no-qbittorrent` | Add qBittorrent or not |
 | `--ui-port N`, `--admin-port N` | Ports (default `3091`, `3092`) |
-| `--tag TAG`, `--registry PREFIX` | Which images to install |
+| `--tag TAG`, `--registry PREFIX` | Which images to install (default tag `latest`, registry `ghcr.io/sweyam-in`) |
 | `--from-source` | Build the images from the Git repository instead of pulling them |
 | `--yes` | Never prompt; use defaults for anything not given |
 | `--print-compose` | Print the `compose.yml` and exit |
@@ -70,8 +70,10 @@ Everything is in the install folder:
 | `.env` | All settings and the generated passwords (mode `600`). Edit it to change ports, addresses or the qBittorrent login. |
 | `compose.yml` | The stack. Rewritten on every run of the installer, so do not edit it. |
 | `compose.gpu.yml` | Only if the host has `/dev/dri`: hardware transcoding. |
+| `compose.build.yml` | Only with `--from-source`: builds the images from `./src` instead of pulling them. |
+| `src/` | Only with `--from-source`: the Git checkout the images are built from. |
 
-Data lives in Docker volumes (`postgres_data`, thumbnails, posters, installed plugins and so on), never in your media folder. Your media is only changed by ReelStash features you use (the organizer, Files, Downloads move rules).
+Data lives in Docker volumes (`postgres_data`, thumbnails, posters, installed plugins and so on; `/app-data` is its own volume because the containers have a read-only root filesystem), never in your media folder. Your media is only changed by ReelStash features you use (the organizer, Files, Downloads move rules).
 
 ## Managing it
 
@@ -83,7 +85,7 @@ docker compose logs -f media-api admin-api   # API logs
 docker compose down                # stop; data is kept
 ```
 
-**Update**: run the installer again in the same folder. It keeps `.env`, pulls newer images and restarts. Pin a release with `--tag`.
+**Update**: run the installer again in the same folder. It keeps `.env`, pulls newer images and restarts. Pin a release with `--tag` (a pinned tag is kept on later runs until you pass a different `--tag`).
 
 **Back up**: the PostgreSQL database plus the asset volumes; see [Operations](operations.md#backups-and-restore). Your media is separate.
 
@@ -103,7 +105,7 @@ With qBittorrent enabled, the installer shares the media folder with it at the s
 
 | Problem | Fix |
 | --- | --- |
-| `could not pull the images` | The registry may be private or unreachable. Check `docker login`, or use `--from-source`. |
+| `could not pull the images` | The images for that registry and tag are not published, or are private. Use `--from-source` to build them locally (needs `git`; the first build takes a few minutes and a few GB of disk), or point `--registry` at a registry you can read. |
 | Port already in use | Use `--ui-port` and `--admin-port`. |
 | No videos found after the wizard | The path must be the one **inside** the container (`/mnt/...`), not the host path. |
 | Downloads shows "permission denied" on move | The destination folder is not writable by `MEDIA_UID`. Create it as the media owner. |
