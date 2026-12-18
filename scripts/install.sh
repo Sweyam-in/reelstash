@@ -17,7 +17,7 @@ set -eu
 DIR="${REELSTASH_DIR:-}"
 MEDIA="${REELSTASH_MEDIA:-}"
 HOST_NAME="${REELSTASH_HOST:-}"
-TAG="${REELSTASH_TAG:-main}"
+TAG="${REELSTASH_TAG:-}"        # empty = latest (a fresh install) or the tag already in .env (an update)
 REGISTRY="${REELSTASH_REGISTRY:-ghcr.io/sweyam-in}"
 REPO_URL="${REELSTASH_REPO:-https://github.com/Sweyam-in/reelstash.git}"
 ADMIN_USER="${REELSTASH_ADMIN_USER:-admin}"
@@ -42,7 +42,7 @@ Usage: install.sh [options]
   --no-qbittorrent     Do not (default when running non-interactively)
   --ui-port N          Media app port (default 3091)
   --admin-port N       Admin app port (default 3092)
-  --tag TAG            Image tag to install (default: main)
+  --tag TAG            Image tag to install (default: latest)
   --registry PREFIX    Image registry prefix (default: ghcr.io/sweyam-in)
   --from-source        Build the images from the Git repository instead of pulling
   --yes, -y            Accept defaults and never prompt
@@ -84,6 +84,8 @@ x-hardened: &hardened
   cap_drop: ["ALL"]
 
 # The API servers start as root only to hand /app-data to PUID:PGID, then drop to it.
+# /app-data is its own volume (the root filesystem is read-only), with the
+# folders below mounted on top of it; remux files go straight into it.
 x-api-caps: &api-caps
   cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
 
@@ -133,6 +135,7 @@ services:
       EMERGENCY_LOCAL_AUTH: "false"
     volumes:
       - ${MEDIA_ROOT}:/mnt:ro   # the media server only reads your media
+      - app_data:/app-data
       - thumbnail_data:/app-data/thumbnails
       - poster_data:/app-data/posters
       - sprite_data:/app-data/sprites
@@ -183,6 +186,7 @@ services:
       REELSTASH_QBIT_PASSWORD: ${QBIT_PASSWORD:-}
     volumes:
       - ${MEDIA_ROOT}:/mnt
+      - app_data:/app-data
       - thumbnail_data:/app-data/thumbnails
       - poster_data:/app-data/posters
       - sprite_data:/app-data/sprites
@@ -273,6 +277,7 @@ services:
 
 volumes:
   postgres_data:
+  app_data:
   thumbnail_data:
   poster_data:
   sprite_data:
@@ -461,6 +466,7 @@ if [ "$UPGRADE" = 0 ]; then
 		COMPOSE_FILES="$COMPOSE_FILES:compose.gpu.yml"
 		say "Found /dev/dri: hardware transcoding enabled (compose.gpu.yml)."
 	fi
+	[ -n "$TAG" ] || TAG=latest
 	if [ "$FROM_SOURCE" = 1 ]; then
 		write_build_compose >"$DIR/compose.build.yml"
 		COMPOSE_FILES="$COMPOSE_FILES:compose.build.yml"
@@ -519,7 +525,7 @@ else
 	step "Updating the install in $DIR"
 	say "Found $ENV_FILE: keeping your settings."
 	# An explicit --tag / REELSTASH_TAG on an update moves the install to that tag.
-	if [ "$TAG" != main ] && [ "$FROM_SOURCE" = 0 ]; then
+	if [ -n "$TAG" ] && [ "$FROM_SOURCE" = 0 ]; then
 		sed -i.bak "s|^REELSTASH_IMAGE_TAG=.*|REELSTASH_IMAGE_TAG=$TAG|" "$ENV_FILE"
 		rm -f "$ENV_FILE.bak"
 	fi

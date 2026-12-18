@@ -10,6 +10,8 @@ x-hardened: &hardened
   cap_drop: ["ALL"]
 
 # The API servers start as root only to hand /app-data to PUID:PGID, then drop to it.
+# /app-data is a mounted folder (the root filesystem is read-only), with the
+# folders below mounted on top of it; remux files go straight into it.
 x-api-caps: &api-caps
   cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
 
@@ -42,6 +44,7 @@ services:
         condition: service_healthy
     volumes:
       - ${MEDIA_ROOT:-./data/media}:/mnt:ro       # the media server only reads your media
+      - ./data/app:/app-data
       - ./data/thumbnails:/app-data/thumbnails
       - ./data/posters:/app-data/posters
       - ./data/sprites:/app-data/sprites
@@ -83,6 +86,7 @@ services:
         condition: service_healthy
     volumes:
       - ${MEDIA_ROOT:-./data/media}:/mnt          # set MEDIA_ROOT in .env.local
+      - ./data/app:/app-data
       - ./data/thumbnails:/app-data/thumbnails
       - ./data/posters:/app-data/posters
       - ./data/sprites:/app-data/sprites

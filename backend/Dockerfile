@@ -5,7 +5,8 @@
 # The default target, all, runs both in one process (reelstash-server).
 #
 # Each image starts as root only long enough for docker-entrypoint.sh to make
-# /app-data writable for PUID:PGID (default 1000:1000; set them to the owner of
+# /app-data writable for PUID:PGID (mount a volume on /app-data when the root
+# filesystem is read-only, as the installer's compose file does) (default 1000:1000; set them to the owner of
 # your media), then drops to that user for good. PUID=0 keeps root, for setups
 # whose media only root can write.
 FROM golang:1.27.4-alpine3.24 AS builder
@@ -34,7 +35,7 @@ RUN apk upgrade --no-cache \
  && arch="${TARGETARCH:-$(uname -m)}" \
  && case "$arch" in amd64|x86_64) apk add --no-cache libva-intel-driver intel-media-driver mesa-va-gallium libva-utils ;; esac \
  && addgroup -S -g 1000 reelstash && adduser -S -D -H -u 1000 -G reelstash -h /app-data reelstash \
- && mkdir -p /app-data/thumbnails /app-data/posters /app-data/sprites /app-data/previews /app-data/subtitles /app-data/plugins /app-data/hls \
+ && mkdir -p /app-data/thumbnails /app-data/posters /app-data/sprites /app-data/previews /app-data/subtitles /app-data/plugins /app-data/hls /app-data/remux \
  && chown -R reelstash:reelstash /app-data
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ENV PUID=1000 PGID=1000
