@@ -6,7 +6,7 @@ ReelStash is a self-hosted media library and file organizer. It indexes video fi
 
 The repository contains a Go API, React UIs, PostgreSQL and SQLite schemas, background workers, and Docker deployment files.
 
-The Flutter app for iOS and Android lives in the separate [reelstash-app project](https://github.com/Sweyam-in/reelstash-app). The `media/` directory here is the browser-based media library.
+The `media/` directory here is the browser-based media library. The Flutter app for iOS and Android is developed separately.
 
 ## What it does
 
